@@ -40,5 +40,18 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
 
         // Applies all configurations from the current assembly
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
+
+        if (Database.IsNpgsql())
+        {
+            // The legacy timestamp switch (Program.cs) changes the default DateTime mapping, while the migrations
+            // created timezone-aware columns. Pin the type so the model always matches the migrations.
+            var dateTimeProperties = modelBuilder.Model.GetEntityTypes()
+                .SelectMany(e => e.GetProperties())
+                .Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?));
+            foreach (var property in dateTimeProperties)
+            {
+                property.SetColumnType("timestamp with time zone");
+            }
+        }
     }
 }
