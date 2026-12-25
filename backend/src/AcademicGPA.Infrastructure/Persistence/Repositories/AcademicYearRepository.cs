@@ -18,14 +18,31 @@ public class AcademicYearRepository : GenericRepository<AcademicYear>, IAcademic
 
     public async Task<IReadOnlyList<AcademicYear>> GetByStudentProfileIdAsync(Guid studentProfileId, CancellationToken cancellationToken = default)
     {
-        return await DbContext.AcademicYears
-            .Include(ay => ay.Semesters.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Courses.Where(c => !c.IsDeleted))
-                    .ThenInclude(c => c.Score)
+        // Three small queries, linked by EF relationship fix-up and sorted in memory. A single query with nested
+        // Includes makes the database sort wide joined rows, and on a machine low on RAM SQL Server can queue
+        // that sort for up to 25 seconds waiting for a memory grant.
+        var academicYears = await DbContext.AcademicYears
             .Where(ay => ay.StudentProfileId == studentProfileId && !ay.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        await DbContext.Semesters
+            .Where(s => s.AcademicYear.StudentProfileId == studentProfileId
+                && !s.AcademicYear.IsDeleted
+                && !s.IsDeleted)
+            .LoadAsync(cancellationToken);
+
+        await DbContext.Courses
+            .Include(c => c.Score)
+            .Where(c => c.Semester.AcademicYear.StudentProfileId == studentProfileId
+                && !c.Semester.AcademicYear.IsDeleted
+                && !c.Semester.IsDeleted
+                && !c.IsDeleted)
+            .LoadAsync(cancellationToken);
+
+        return academicYears
             .OrderBy(ay => ay.SortOrder)
             .ThenBy(ay => ay.StartYear)
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 
     public async Task<AcademicYear?> GetByIdWithOwnerAsync(Guid id, Guid studentProfileId, CancellationToken cancellationToken = default)

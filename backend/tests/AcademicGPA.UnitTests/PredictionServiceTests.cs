@@ -14,7 +14,7 @@ public class PredictionServiceTests
     [Theory]
     [InlineData(10.0, 10.0, "A+", 9.0, 8.5, "Achievable")] // (9.0 - 10*0.1 - 10*0.3)/0.6 = 5.0/0.6 = 8.33 -> rounds to 8.5
     [InlineData(8.0, 8.0, "B+", 8.0, 8.0, "Achievable")] // (8.0 - 8*0.1 - 8*0.3)/0.6 = 4.8/0.6 = 8.0 -> rounds to 8.0
-    [InlineData(9.0, 9.0, "A", 8.5, 8.0, "Achievable")] // (8.5 - 9*0.1 - 9*0.3)/0.6 = 4.9/0.6 = 8.16 -> rounds to 8.0
+    [InlineData(9.0, 9.0, "A", 8.5, 8.5, "Achievable")] // (8.5 - 9*0.1 - 9*0.3)/0.6 = 8.17; a final of 8.0 only gives 8.4, so 8.5 is needed
     public void PredictFinalScore_ShouldCalculateRequiredFinalAndFeasibilityCorrectly(
         double attendance,
         double continuous,

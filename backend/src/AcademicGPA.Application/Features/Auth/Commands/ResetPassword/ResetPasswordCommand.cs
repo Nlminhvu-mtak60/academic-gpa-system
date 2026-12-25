@@ -1,3 +1,4 @@
+using AcademicGPA.Application.Common;
 using AcademicGPA.Application.Common.Exceptions;
 using AcademicGPA.Application.Common.Interfaces;
 using FluentValidation;
@@ -9,7 +10,8 @@ namespace AcademicGPA.Application.Features.Auth.Commands.ResetPassword;
 public record ResetPasswordCommand(
     string Email,
     string Token,
-    string NewPassword
+    string NewPassword,
+    string IpAddress = ""
 ) : IRequest<Unit>;
 
 public class ResetPasswordCommandValidator : AbstractValidator<ResetPasswordCommand>
@@ -37,34 +39,38 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
 {
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IPasswordResetTokenService _resetTokenService;
+    private readonly IAdminService _adminService;
 
     public ResetPasswordCommandHandler(
         IApplicationDbContext context,
-        IPasswordHasher passwordHasher)
+        IPasswordHasher passwordHasher,
+        IPasswordResetTokenService resetTokenService,
+        IAdminService adminService)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _resetTokenService = resetTokenService;
+        _adminService = adminService;
     }
 
     public async Task<Unit> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
         // 1. Fetch user by email
+        var normalizedEmail = request.Email.Trim().ToLower();
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email.ToLower() == request.Email.ToLower(), cancellationToken);
+            .Include(u => u.RefreshTokens)
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail, cancellationToken);
 
-        if (user == null || !user.IsActive)
+        // 2. Same error for unknown email, inactive account, wrong, expired or already used token (no enumeration)
+        if (user == null || !user.IsActive || !_resetTokenService.ValidateToken(user, request.Token))
         {
-            throw new NotFoundException("User", request.Email);
+            throw new AcademicGPA.Application.Common.Exceptions.ValidationException("Token", "The reset link is invalid or has expired.");
         }
 
-        // 2. Validate token (mock validation: check token has 36 characters matching Guid format)
-        if (string.IsNullOrWhiteSpace(request.Token) || request.Token.Length < 10)
-        {
-            throw new AcademicGPA.Application.Common.Exceptions.ValidationException("Token", "Invalid reset token.");
-        }
-
-        // 3. Hash and set new password
+        // 3. Hash and set new password (this also invalidates the token, which is bound to the old hash)
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.ForcePasswordChange = false;
         user.UpdatedAt = DateTime.UtcNow;
 
         // Revoke active refresh tokens on password change for security
@@ -74,6 +80,7 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await _adminService.LogActivityAsync(user.Id, AuditActivities.PasswordReset, request.IpAddress, cancellationToken);
 
         return Unit.Value;
     }

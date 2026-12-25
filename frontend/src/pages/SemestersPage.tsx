@@ -419,7 +419,7 @@ export const SemestersPage: React.FC = () => {
             {/* Dialog Content/Form */}
             <form onSubmit={handleSave} className="p-6 space-y-4">
               {formErrors.api && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-150 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
+                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
                   {formErrors.api}
                 </div>
               )}

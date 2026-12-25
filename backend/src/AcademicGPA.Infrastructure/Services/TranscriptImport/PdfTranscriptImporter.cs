@@ -20,7 +20,7 @@ public class PdfTranscriptImporter : ITranscriptImporter
 
     public async Task<TranscriptImportResult> ImportAsync(Stream input, string? fileName = null, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Importing PDF via Gemini 2.5 Pro Vision");
+        _logger.LogInformation("Importing PDF via Gemini Vision");
         return await _geminiVisionService.ExtractTranscriptAsync(input, fileName ?? "transcript.pdf", "application/pdf", cancellationToken);
     }
 }

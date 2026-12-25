@@ -6,6 +6,7 @@ using AcademicGPA.Application.Common.Interfaces;
 using AcademicGPA.Application.Features.Courses.DTOs;
 using AcademicGPA.Domain.Entities;
 using AcademicGPA.Domain.Interfaces;
+using AcademicGPA.Domain.ValueObjects;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,11 @@ public record CreateCourseCommand(
     string CourseName,
     int Credits,
     bool IsRetake,
-    Guid? OriginalCourseId
+    Guid? OriginalCourseId,
+    bool ExcludeFromGpa = false,
+    int AttendanceWeight = ScoreWeights.DefaultAttendance,
+    int ContinuousWeight = ScoreWeights.DefaultContinuous,
+    int FinalWeight = ScoreWeights.DefaultFinal
 ) : IRequest<CourseDto>;
 
 public class CreateCourseCommandValidator : AbstractValidator<CreateCourseCommand>
@@ -39,6 +44,11 @@ public class CreateCourseCommandValidator : AbstractValidator<CreateCourseComman
 
         RuleFor(x => x.OriginalCourseId)
             .NotEmpty().When(x => x.IsRetake).WithMessage("Original course is required when marking as retake.");
+
+        RuleFor(x => new ScoreWeights(x.AttendanceWeight, x.ContinuousWeight, x.FinalWeight))
+            .Must(w => w.IsValid)
+            .WithName("weights")
+            .WithMessage("Score weights must each be between 0 and 100 and add up to 100.");
     }
 }
 
@@ -117,6 +127,10 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
             Credits = request.Credits,
             IsRetake = request.IsRetake && originalCourseId.HasValue,
             OriginalCourseId = originalCourseId,
+            ExcludeFromGpa = request.ExcludeFromGpa,
+            AttendanceWeight = request.AttendanceWeight,
+            ContinuousWeight = request.ContinuousWeight,
+            FinalWeight = request.FinalWeight,
             IsDeleted = false
         };
 
@@ -129,7 +143,12 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
             course.CourseName,
             course.Credits,
             course.IsRetake,
-            course.OriginalCourseId
+            course.OriginalCourseId,
+            null,
+            course.ExcludeFromGpa,
+            course.AttendanceWeight,
+            course.ContinuousWeight,
+            course.FinalWeight
         );
     }
 }

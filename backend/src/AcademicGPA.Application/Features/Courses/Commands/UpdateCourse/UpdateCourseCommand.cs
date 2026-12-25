@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using AcademicGPA.Application.Common.Exceptions;
 using AcademicGPA.Application.Common.Interfaces;
 using AcademicGPA.Domain.Interfaces;
+using AcademicGPA.Domain.ValueObjects;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,11 @@ public record UpdateCourseCommand(
     string CourseName,
     int Credits,
     bool IsRetake,
-    Guid? OriginalCourseId
+    Guid? OriginalCourseId,
+    bool ExcludeFromGpa = false,
+    int AttendanceWeight = ScoreWeights.DefaultAttendance,
+    int ContinuousWeight = ScoreWeights.DefaultContinuous,
+    int FinalWeight = ScoreWeights.DefaultFinal
 ) : IRequest;
 
 public class UpdateCourseCommandValidator : AbstractValidator<UpdateCourseCommand>
@@ -40,6 +45,11 @@ public class UpdateCourseCommandValidator : AbstractValidator<UpdateCourseComman
 
         RuleFor(x => x.OriginalCourseId)
             .NotEmpty().When(x => x.IsRetake).WithMessage("Original course is required when marking as retake.");
+
+        RuleFor(x => new ScoreWeights(x.AttendanceWeight, x.ContinuousWeight, x.FinalWeight))
+            .Must(w => w.IsValid)
+            .WithName("weights")
+            .WithMessage("Score weights must each be between 0 and 100 and add up to 100.");
     }
 }
 
@@ -48,15 +58,18 @@ public class UpdateCourseCommandHandler : IRequestHandler<UpdateCourseCommand>
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IGpaCalculator _gpaCalculator;
 
     public UpdateCourseCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IGpaCalculator gpaCalculator)
     {
         _context = context;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
+        _gpaCalculator = gpaCalculator;
     }
 
     public async Task Handle(UpdateCourseCommand request, CancellationToken cancellationToken)
@@ -121,7 +134,24 @@ public class UpdateCourseCommandHandler : IRequestHandler<UpdateCourseCommand>
         course.Credits = request.Credits;
         course.IsRetake = request.IsRetake && originalCourseId.HasValue;
         course.OriginalCourseId = originalCourseId;
+        course.ExcludeFromGpa = request.ExcludeFromGpa;
         course.UpdatedAt = DateTime.UtcNow;
+
+        // Changing the weights changes the course score, so grade it again
+        var newWeights = new ScoreWeights(request.AttendanceWeight, request.ContinuousWeight, request.FinalWeight);
+        if (newWeights != course.Weights)
+        {
+            course.AttendanceWeight = newWeights.Attendance;
+            course.ContinuousWeight = newWeights.Continuous;
+            course.FinalWeight = newWeights.Final;
+
+            var score = await _context.Scores.FirstOrDefaultAsync(s => s.CourseId == course.Id, cancellationToken);
+            if (score != null)
+            {
+                _gpaCalculator.ApplyCourseResult(score, newWeights);
+                score.UpdatedAt = DateTime.UtcNow;
+            }
+        }
 
         _unitOfWork.Courses.Update(course);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

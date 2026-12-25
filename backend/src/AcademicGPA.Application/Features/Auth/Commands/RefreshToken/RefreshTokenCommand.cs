@@ -9,8 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AcademicGPA.Application.Features.Auth.Commands.RefreshToken;
 
+/// <summary>
+/// Rotates the HttpOnly refresh cookie. The access token is optional: after a page reload the SPA no longer has it.
+/// When it is supplied, it must belong to the same user as the refresh token.
+/// </summary>
 public record RefreshTokenCommand(
-    string AccessToken,
+    string? AccessToken,
     string RefreshToken,
     string IpAddress
 ) : IRequest<AuthResponseDto>;
@@ -19,9 +23,6 @@ public class RefreshTokenCommandValidator : AbstractValidator<RefreshTokenComman
 {
     public RefreshTokenCommandValidator()
     {
-        RuleFor(x => x.AccessToken)
-            .NotEmpty().WithMessage("Access token is required.");
-
         RuleFor(x => x.RefreshToken)
             .NotEmpty().WithMessage("Refresh token is required.");
     }
@@ -42,17 +43,28 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
 
     public async Task<AuthResponseDto> Handle(RefreshTokenCommand request, CancellationToken cancellationToken)
     {
-        // 1. Extract ClaimsPrincipal from expired AccessToken
-        var principal = _jwtService.GetPrincipalFromExpiredToken(request.AccessToken);
-        if (principal == null)
+        // 1. Resolve the owner of the refresh token
+        var tokenOwnerId = await _context.RefreshTokens
+            .Where(t => t.Token == request.RefreshToken)
+            .Select(t => (Guid?)t.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (tokenOwnerId == null)
         {
-            throw new ForbiddenException("Invalid access token signature.");
+            throw new ForbiddenException("Session token does not exist.");
         }
 
-        var userIdClaim = principal.FindFirst(ClaimTypes.NameIdentifier) ?? principal.FindFirst("sub");
-        if (userIdClaim == null || !Guid.TryParse(userIdClaim.Value, out var userId))
+        var userId = tokenOwnerId.Value;
+
+        // Optional binding check when the client still holds its (possibly expired) access token
+        if (!string.IsNullOrWhiteSpace(request.AccessToken))
         {
-            throw new ForbiddenException("Invalid token claims payload.");
+            var principal = _jwtService.GetPrincipalFromExpiredToken(request.AccessToken);
+            var userIdClaim = principal?.FindFirst(ClaimTypes.NameIdentifier) ?? principal?.FindFirst("sub");
+            if (userIdClaim == null || !Guid.TryParse(userIdClaim.Value, out var accessTokenUserId) || accessTokenUserId != userId)
+            {
+                throw new ForbiddenException("Access token does not match the session.");
+            }
         }
 
         // 2. Load user and all active refresh tokens from DB
@@ -119,7 +131,8 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
             user.AvatarUrl,
             user.PreferredLanguage,
             user.PreferredTheme,
-            user.ForcePasswordChange
+            user.ForcePasswordChange,
+            user.OnboardingCompletedAt == null
         );
 
         return new AuthResponseDto(newAccessToken, newRefreshToken.Token, userDto);

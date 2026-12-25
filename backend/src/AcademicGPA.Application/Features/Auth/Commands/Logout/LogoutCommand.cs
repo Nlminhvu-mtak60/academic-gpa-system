@@ -1,3 +1,4 @@
+using AcademicGPA.Application.Common;
 using AcademicGPA.Application.Common.Exceptions;
 using AcademicGPA.Application.Common.Interfaces;
 using FluentValidation;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AcademicGPA.Application.Features.Auth.Commands.Logout;
 
-public record LogoutCommand(string RefreshToken) : IRequest<Unit>;
+public record LogoutCommand(string RefreshToken, string IpAddress = "") : IRequest<Unit>;
 
 public class LogoutCommandValidator : AbstractValidator<LogoutCommand>
 {
@@ -20,10 +21,12 @@ public class LogoutCommandValidator : AbstractValidator<LogoutCommand>
 public class LogoutCommandHandler : IRequestHandler<LogoutCommand, Unit>
 {
     private readonly IApplicationDbContext _context;
+    private readonly IAdminService _adminService;
 
-    public LogoutCommandHandler(IApplicationDbContext context)
+    public LogoutCommandHandler(IApplicationDbContext context, IAdminService adminService)
     {
         _context = context;
+        _adminService = adminService;
     }
 
     public async Task<Unit> Handle(LogoutCommand request, CancellationToken cancellationToken)
@@ -43,6 +46,7 @@ public class LogoutCommandHandler : IRequestHandler<LogoutCommand, Unit>
         {
             tokenRecord.RevokedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
+            await _adminService.LogActivityAsync(tokenRecord.UserId, AuditActivities.Logout, request.IpAddress, cancellationToken);
         }
 
         return Unit.Value;

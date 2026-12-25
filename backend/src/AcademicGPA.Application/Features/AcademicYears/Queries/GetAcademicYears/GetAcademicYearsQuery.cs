@@ -97,7 +97,7 @@ public class GetAcademicYearsQueryHandler : IRequestHandler<GetAcademicYearsQuer
                     {
                         var semCourses = sem.Courses.ToList();
                         var semBestAttempts = _gpaCalculator.FilterBestAttempts(semCourses).ToList();
-                        var semGraded = semBestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+                        var semGraded = semBestAttempts.Where(c => c.CountsTowardGpa).ToList();
                         
                         var semCompleted = semBestAttempts.Where(c => c.Score != null && c.Score.IsPass == true).Sum(c => c.Credits);
                         totalCompletedCredits += semCompleted;

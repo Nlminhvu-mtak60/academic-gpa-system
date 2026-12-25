@@ -1,0 +1,10 @@
+# Build output, logs and user uploads
+**/bin/
+**/obj/
+**/logs/
+**/wwwroot/uploads/
+
+# Secrets and tests
+**/.env
+**/.env.*
+tests/

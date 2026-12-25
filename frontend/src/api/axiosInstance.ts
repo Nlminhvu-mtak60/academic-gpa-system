@@ -82,9 +82,12 @@ axiosInstance.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const response = await axios.post('/v1/auth/refresh-token', {
-          accessToken: accessTokenMemory,
-        });
+        // Plain axios (no interceptors) to the same /api base; the HttpOnly refresh cookie carries the session
+        const response = await axios.post(
+          '/api/v1/auth/refresh-token',
+          { accessToken: accessTokenMemory },
+          { withCredentials: true }
+        );
 
         const { accessToken } = response.data.data;
         setAccessToken(accessToken);

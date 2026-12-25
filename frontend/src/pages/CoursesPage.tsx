@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
-import { courseApi, CourseDto } from '../api/courseApi';
+import { useConsent } from '../contexts/ConsentContext';
+import { usePet } from '../contexts/PetContext';
+import { courseApi, CourseDto, ScoreWeights, DEFAULT_WEIGHTS, WEIGHT_PRESETS, formatWeights, isDefaultWeights } from '../api/courseApi';
 import { semesterApi, SemesterDto } from '../api/semesterApi';
 import { academicYearApi, AcademicYearDto } from '../api/academicYearApi';
 import { scoreApi, ScoreDto, ScoreAuditLogDto } from '../api/scoreApi';
@@ -31,9 +33,30 @@ import {
 import { TranscriptImportModal, TranscriptImportPreviewResult } from '../components/TranscriptImportModal';
 import { ImportHistoryPanel } from '../components/import/ImportHistoryPanel';
 
+/** Small markers for courses excluded from GPA or with non-default score weights. */
+const CourseBadges: React.FC<{ course: CourseDto }> = ({ course }) => {
+  if (!course.excludeFromGpa && isDefaultWeights(course)) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {course.excludeFromGpa && (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+          Không tính GPA
+        </span>
+      )}
+      {!isDefaultWeights(course) && (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" title="Tỷ lệ Chuyên cần / Quá trình / Cuối kỳ">
+          {formatWeights(course)}
+        </span>
+      )}
+    </div>
+  );
+};
+
 export const CoursesPage: React.FC = () => {
   const { semesterId } = useParams<{ semesterId: string }>();
   const { t, language } = useLanguage();
+  const { requireAiConsent } = useConsent();
+  const pet = usePet();
 
   const [courses, setCourses] = useState<CourseDto[]>([]);
   const [semester, setSemester] = useState<SemesterDto | null>(null);
@@ -56,6 +79,8 @@ export const CoursesPage: React.FC = () => {
   const [credits, setCredits] = useState<number>(3);
   const [isRetake, setIsRetake] = useState(false);
   const [originalCourseId, setOriginalCourseId] = useState<string>('');
+  const [excludeFromGpa, setExcludeFromGpa] = useState(false);
+  const [weights, setWeights] = useState<ScoreWeights>(DEFAULT_WEIGHTS);
   
   // Eligible originals list for retake
   const [eligibleOriginals, setEligibleOriginals] = useState<CourseDto[]>([]);
@@ -94,47 +119,67 @@ export const CoursesPage: React.FC = () => {
     { id: 'batch-1', importedAt: new Date().toISOString(), sourceType: 'Excel', courseCount: 5 }
   ]);
 
-  const fetchData = async () => {
+  const loadCourses = async (isCurrent: () => boolean = () => true) => {
     if (!semesterId) return;
     try {
       setLoading(true);
       setError(null);
 
-      // Find parent Academic Year ID by fetching semesters of all years
-      const yearsRes = await academicYearApi.getAcademicYears();
-      if (yearsRes.success) {
-        let foundYearId: string | null = null;
-        for (const yr of yearsRes.data || []) {
-          const semRes = await semesterApi.getSemesters(yr.id);
-          if (semRes.success) {
-            const foundSem = (semRes.data || []).find((s: SemesterDto) => s.id === semesterId);
-            if (foundSem) {
-              setSemester(foundSem);
-              foundYearId = yr.id;
-              break;
-            }
-          }
-        }
-        setAcademicYearId(foundYearId);
-      }
-
-      // Fetch Courses
       const coursesRes = await courseApi.getCourses(semesterId);
+      if (!isCurrent()) return;
       if (coursesRes.success) {
         setCourses(coursesRes.data || []);
       } else {
         setError(coursesRes.message || 'Failed to fetch courses');
       }
     } catch (err: any) {
+      if (!isCurrent()) return;
       console.error(err);
       setError('An error occurred while loading courses.');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
+  // Header info only (semester name, back link): it never changes from this page, so it is loaded once
+  // per semester and must not hold up the course list.
+  const loadSemesterInfo = async (isCurrent: () => boolean) => {
+    try {
+      const yearsRes = await academicYearApi.getAcademicYears();
+      if (!yearsRes.success) return;
+      for (const yr of yearsRes.data || []) {
+        if (!isCurrent()) return;
+        const semRes = await semesterApi.getSemesters(yr.id);
+        if (!isCurrent()) return;
+        const foundSem = semRes.success
+          ? (semRes.data || []).find((s: SemesterDto) => s.id === semesterId)
+          : undefined;
+        if (foundSem) {
+          setSemester(foundSem);
+          setAcademicYearId(yr.id);
+          return;
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // The update response already carries the recalculated score, so patch the row instead of reloading
+  const applyScore = (courseId: string, score: ScoreDto) => {
+    setCourses(prev => prev.map(c => (c.id === courseId ? { ...c, score } : c)));
+  };
+
   useEffect(() => {
-    fetchData();
+    let active = true;
+    const isCurrent = () => active;
+    setSemester(null);
+    setAcademicYearId(null);
+    if (semesterId) {
+      loadCourses(isCurrent);
+      loadSemesterInfo(isCurrent);
+    }
+    return () => { active = false; };
   }, [semesterId]);
 
   // Load eligible original courses when courseCode changes and isRetake is checked
@@ -191,6 +236,11 @@ export const CoursesPage: React.FC = () => {
       errors.originalCourseId = 'Original attempt course must be selected.';
     }
 
+    const weightValues = [weights.attendanceWeight, weights.continuousWeight, weights.finalWeight];
+    if (weightValues.some(w => !Number.isInteger(w) || w < 0 || w > 100) || weightValues.reduce((a, b) => a + b, 0) !== 100) {
+      errors.weights = 'Tỷ lệ các cột điểm phải là số nguyên từ 0 đến 100 và có tổng bằng 100%.';
+    }
+
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -203,6 +253,8 @@ export const CoursesPage: React.FC = () => {
     setCredits(3);
     setIsRetake(false);
     setOriginalCourseId('');
+    setExcludeFromGpa(false);
+    setWeights(DEFAULT_WEIGHTS);
     setFormErrors({});
     setIsDialogOpen(true);
   };
@@ -215,6 +267,8 @@ export const CoursesPage: React.FC = () => {
     setCredits(c.credits);
     setIsRetake(c.isRetake);
     setOriginalCourseId(c.originalCourseId || '');
+    setExcludeFromGpa(c.excludeFromGpa);
+    setWeights({ attendanceWeight: c.attendanceWeight, continuousWeight: c.continuousWeight, finalWeight: c.finalWeight });
     setFormErrors({});
     setIsDialogOpen(true);
   };
@@ -231,14 +285,16 @@ export const CoursesPage: React.FC = () => {
         courseName: courseName.trim(),
         credits,
         isRetake,
-        originalCourseId: isRetake && originalCourseId ? originalCourseId : null
+        originalCourseId: isRetake && originalCourseId ? originalCourseId : null,
+        excludeFromGpa,
+        ...weights
       };
 
       if (dialogMode === 'create') {
         const res = await courseApi.createCourse(semesterId, payload);
         if (res.success) {
           setIsDialogOpen(false);
-          fetchData();
+          loadCourses();
         } else {
           setFormErrors({ api: res.message || 'Failed to create course' });
         }
@@ -246,7 +302,7 @@ export const CoursesPage: React.FC = () => {
         const res = await courseApi.updateCourse(editingId, payload);
         if (res.success) {
           setIsDialogOpen(false);
-          fetchData();
+          loadCourses();
         } else {
           setFormErrors({ api: res.message || 'Failed to update course' });
         }
@@ -266,7 +322,7 @@ export const CoursesPage: React.FC = () => {
     try {
       await courseApi.deleteCourse(deleteConfirmId);
       setDeleteConfirmId(null);
-      fetchData();
+      loadCourses();
     } catch (err: any) {
       console.error(err);
       const errMsg = err.response?.data?.message || 'Failed to delete course.';
@@ -320,7 +376,16 @@ export const CoursesPage: React.FC = () => {
       const res = await scoreApi.updateScores(selectedCourse.id, payload);
       if (res.success) {
         setIsScoreModalOpen(false);
-        fetchData();
+        // Let the owl companion react to the new course result
+        const courseScore: number | null = res.data?.courseScore ?? null;
+        pet?.emit({
+          type: 'score',
+          courseName: selectedCourse.courseName,
+          courseScore,
+          letterGrade: res.data?.letterGrade ?? null,
+          isPass: courseScore === null ? null : courseScore >= 4,
+        });
+        applyScore(selectedCourse.id, res.data);
       } else {
         setScoreErrors({ api: res.message || 'Cập nhật điểm thất bại.' });
       }
@@ -366,9 +431,9 @@ export const CoursesPage: React.FC = () => {
         continuousScore: null,
         finalExamScore: null
       };
-      await scoreApi.updateScores(clearConfirmId, payload);
+      const res = await scoreApi.updateScores(clearConfirmId, payload);
+      applyScore(clearConfirmId, res.data);
       setClearConfirmId(null);
-      fetchData();
     } catch (err: any) {
       console.error(err);
       setError(err.response?.data?.message || 'Không thể xóa điểm số.');
@@ -379,6 +444,10 @@ export const CoursesPage: React.FC = () => {
 
   const handleParseTranscript = async (file: File, sourceType: string): Promise<TranscriptImportPreviewResult | null> => {
     if (!semesterId) return null;
+    // PDF and image transcripts are read by Google Gemini: ask for AI processing consent first
+    if ((sourceType === 'pdf' || sourceType === 'imageocr') && !(await requireAiConsent())) {
+      throw new Error('Cần đồng ý xử lý bằng AI để nhận dạng ảnh/PDF. Bạn vẫn có thể nhập từ Excel.');
+    }
     const response = await transcriptApi.parseTranscript(semesterId, file, sourceType);
     if (response.success && response.data) {
       return response.data;
@@ -391,17 +460,17 @@ export const CoursesPage: React.FC = () => {
     if (!semesterId) return;
     const response = await transcriptApi.confirmImport(semesterId, data);
     if (response.success) {
-      fetchData(); // Refresh the courses list after saving
+      loadCourses(); // Refresh the courses list after saving
     } else {
       throw new Error(response.message || 'Lỗi lưu bảng điểm');
     }
   };
 
   // Helper for live preview in modal
-  const getLivePreview = (attendance: string, continuous: string, final: string) => {
-    const att = parseFloat(attendance);
-    const con = parseFloat(continuous);
-    const fin = parseFloat(final);
+  const getLivePreview = (attendance: string, continuous: string, final: string, w: ScoreWeights) => {
+    const att = w.attendanceWeight > 0 ? parseFloat(attendance) : 0;
+    const con = w.continuousWeight > 0 ? parseFloat(continuous) : 0;
+    const fin = w.finalWeight > 0 ? parseFloat(final) : 0;
 
     if (isNaN(att) || isNaN(con) || isNaN(fin)) {
       return null;
@@ -418,7 +487,7 @@ export const CoursesPage: React.FC = () => {
     const rCon = roundToHalf(con);
     const rFin = roundToHalf(fin);
 
-    const rawScore = (Math.round(rAtt * 10) * 10 + Math.round(rCon * 10) * 30 + Math.round(rFin * 10) * 60) / 1000;
+    const rawScore = (Math.round(rAtt * 10) * w.attendanceWeight + Math.round(rCon * 10) * w.continuousWeight + Math.round(rFin * 10) * w.finalWeight) / 1000;
     const courseScore = Math.round(rawScore * 10) / 10;
 
     let letterGrade = 'F';
@@ -471,7 +540,7 @@ export const CoursesPage: React.FC = () => {
     return { courseScore, letterGrade, gpa4Value, classification, isPass };
   };
 
-  const livePreview = getLivePreview(attendanceInput, continuousInput, finalInput);
+  const livePreview = getLivePreview(attendanceInput, continuousInput, finalInput, selectedCourse ?? DEFAULT_WEIGHTS);
 
   // Localization for classifications
   const getLocalizedClassification = (enClassification: string) => {
@@ -681,9 +750,9 @@ export const CoursesPage: React.FC = () => {
                   <th className="px-6 py-4">Mã HP</th>
                   <th className="px-6 py-4">Tên học phần</th>
                   <th className="px-6 py-4 text-center">Tín chỉ</th>
-                  <th className="px-6 py-4 text-center">{t('scores.attendance')} (10%)</th>
-                  <th className="px-6 py-4 text-center">{t('scores.continuous')} (30%)</th>
-                  <th className="px-6 py-4 text-center">{t('scores.final')} (60%)</th>
+                  <th className="px-6 py-4 text-center">{t('scores.attendance')}</th>
+                  <th className="px-6 py-4 text-center">{t('scores.continuous')}</th>
+                  <th className="px-6 py-4 text-center">{t('scores.final')}</th>
                   <th className="px-6 py-4 text-center">{t('scores.courseScore')}</th>
                   <th className="px-6 py-4 text-right">Thao tác</th>
                 </tr>
@@ -706,6 +775,7 @@ export const CoursesPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 font-bold text-gray-900 dark:text-white">
                       {c.courseName}
+                      <CourseBadges course={c} />
                     </td>
                     <td className="px-6 py-4 text-center font-medium">{c.credits}</td>
                     
@@ -837,6 +907,7 @@ export const CoursesPage: React.FC = () => {
 
                 {/* Credit indicator */}
                 <p className="text-xs text-gray-500 mt-1">{c.credits} tín chỉ</p>
+                <CourseBadges course={c} />
 
                 {/* Scores Stack */}
                 <div className="mt-4 p-3 bg-gray-50 dark:bg-gray-950/20 rounded-xl space-y-2 text-xs border border-gray-100 dark:border-gray-800/40">
@@ -926,7 +997,7 @@ export const CoursesPage: React.FC = () => {
             {/* Dialog Content/Form */}
             <form onSubmit={handleSave} className="p-6 space-y-4">
               {formErrors.api && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-150 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
+                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
                   {formErrors.api}
                 </div>
               )}
@@ -988,6 +1059,73 @@ export const CoursesPage: React.FC = () => {
                 {formErrors.credits && (
                   <p className="text-xs text-red-500 mt-1">{formErrors.credits}</p>
                 )}
+              </div>
+
+              {/* Score weights */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1.5">
+                  Tỷ lệ điểm (Chuyên cần / Quá trình / Cuối kỳ)
+                </label>
+                <select
+                  value={WEIGHT_PRESETS.some(p => formatWeights(p) === formatWeights(weights)) ? formatWeights(weights) : 'custom'}
+                  onChange={(e) => {
+                    const preset = WEIGHT_PRESETS.find(p => formatWeights(p) === e.target.value);
+                    if (preset) setWeights(preset);
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-colors dark:text-white"
+                >
+                  {WEIGHT_PRESETS.map(p => (
+                    <option key={formatWeights(p)} value={formatWeights(p)}>
+                      {p.attendanceWeight}% / {p.continuousWeight}% / {p.finalWeight}%{isDefaultWeights(p) ? ' (mặc định)' : ''}
+                    </option>
+                  ))}
+                  <option value="custom">Tuỳ chỉnh…</option>
+                </select>
+                <div className="grid grid-cols-3 gap-2 mt-2">
+                  {([
+                    ['attendanceWeight', t('scores.attendance')],
+                    ['continuousWeight', t('scores.continuous')],
+                    ['finalWeight', t('scores.final')],
+                  ] as const).map(([key, label]) => (
+                    <label key={key} className="text-[11px] text-gray-500 dark:text-gray-400">
+                      {label}
+                      <div className="relative mt-0.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="5"
+                          value={weights[key]}
+                          onChange={(e) => setWeights({ ...weights, [key]: parseInt(e.target.value, 10) || 0 })}
+                          className={`w-full pl-2 pr-6 py-1.5 text-sm border rounded-lg bg-transparent dark:text-white ${
+                            formErrors.weights ? 'border-red-500' : 'border-gray-300 dark:border-gray-700'
+                          }`}
+                        />
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                {formErrors.weights && (
+                  <p className="text-xs text-red-500 mt-1">{formErrors.weights}</p>
+                )}
+              </div>
+
+              {/* Excluded from GPA */}
+              <div className="flex items-start gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="excludeFromGpaCheckbox"
+                  checked={excludeFromGpa}
+                  onChange={(e) => setExcludeFromGpa(e.target.checked)}
+                  className="h-4 w-4 mt-0.5 rounded border-gray-300 text-violet-600 focus:ring-violet-500 bg-transparent"
+                />
+                <label htmlFor="excludeFromGpaCheckbox" className="text-sm text-gray-700 dark:text-gray-300">
+                  <span className="font-semibold">Không tính vào GPA</span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400">
+                    Giáo dục thể chất, Quốc phòng – An ninh, chứng chỉ… Tín chỉ vẫn được tính để xét tốt nghiệp khi đạt.
+                  </span>
+                </label>
               </div>
 
               {/* Is Retake Checkbox */}
@@ -1123,16 +1261,17 @@ export const CoursesPage: React.FC = () => {
 
             <form onSubmit={handleSaveScores} className="p-6 space-y-4">
               {scoreErrors.api && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-150 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
+                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
                   {scoreErrors.api}
                 </div>
               )}
 
               {/* Attendance input with step 0.5 & slider */}
+              {selectedCourse.attendanceWeight > 0 && (
               <div>
                 <div className="flex justify-between mb-1">
                   <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    {t('scores.attendance')} (Weight: 10%)
+                    {t('scores.attendance')} ({selectedCourse.attendanceWeight}%)
                   </label>
                   <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
                     {attendanceInput || '0.0'} / 10
@@ -1165,12 +1304,14 @@ export const CoursesPage: React.FC = () => {
                   <p className="text-xs text-red-500 mt-1">{scoreErrors.attendance}</p>
                 )}
               </div>
+              )}
 
               {/* Continuous Assessment input with step 0.5 & slider */}
+              {selectedCourse.continuousWeight > 0 && (
               <div>
                 <div className="flex justify-between mb-1">
                   <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    {t('scores.continuous')} (Weight: 30%)
+                    {t('scores.continuous')} ({selectedCourse.continuousWeight}%)
                   </label>
                   <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
                     {continuousInput || '0.0'} / 10
@@ -1203,12 +1344,14 @@ export const CoursesPage: React.FC = () => {
                   <p className="text-xs text-red-500 mt-1">{scoreErrors.continuous}</p>
                 )}
               </div>
+              )}
 
               {/* Final Exam input with step 0.5 & slider */}
+              {selectedCourse.finalWeight > 0 && (
               <div>
                 <div className="flex justify-between mb-1">
                   <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    {t('scores.final')} (Weight: 60%)
+                    {t('scores.final')} ({selectedCourse.finalWeight}%)
                   </label>
                   <span className="text-xs font-bold text-gray-700 dark:text-gray-300">
                     {finalInput || '0.0'} / 10
@@ -1241,6 +1384,7 @@ export const CoursesPage: React.FC = () => {
                   <p className="text-xs text-red-500 mt-1">{scoreErrors.finalExam}</p>
                 )}
               </div>
+              )}
 
               {/* Real-time preview block (Automatic conversion) */}
               <div className="p-4 bg-gradient-to-br from-violet-50 to-indigo-50 dark:from-violet-950/20 dark:to-indigo-950/10 rounded-2xl border border-violet-100/50 dark:border-violet-900/10 flex items-center justify-between">
@@ -1341,7 +1485,7 @@ export const CoursesPage: React.FC = () => {
                     </h4>
                     <div className="grid grid-cols-3 gap-4">
                       <div className="p-4 bg-gray-50 dark:bg-gray-950/40 border border-gray-100 dark:border-gray-800 rounded-xl text-center">
-                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Chuyên cần (10%)</span>
+                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Chuyên cần ({selectedDetailCourse?.attendanceWeight ?? 10}%)</span>
                         <span className="text-lg font-black text-gray-900 dark:text-white">
                           {detailScores?.attendanceScore !== null && detailScores?.attendanceScore !== undefined 
                             ? detailScores.attendanceScore.toFixed(1) 
@@ -1349,7 +1493,7 @@ export const CoursesPage: React.FC = () => {
                         </span>
                       </div>
                       <div className="p-4 bg-gray-50 dark:bg-gray-950/40 border border-gray-100 dark:border-gray-800 rounded-xl text-center">
-                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Thường xuyên (30%)</span>
+                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Thường xuyên ({selectedDetailCourse?.continuousWeight ?? 30}%)</span>
                         <span className="text-lg font-black text-gray-900 dark:text-white">
                           {detailScores?.continuousScore !== null && detailScores?.continuousScore !== undefined 
                             ? detailScores.continuousScore.toFixed(1) 
@@ -1357,7 +1501,7 @@ export const CoursesPage: React.FC = () => {
                         </span>
                       </div>
                       <div className="p-4 bg-gray-50 dark:bg-gray-950/40 border border-gray-100 dark:border-gray-800 rounded-xl text-center">
-                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Thi cuối kỳ (60%)</span>
+                        <span className="text-[10px] text-gray-400 uppercase block font-bold mb-1">Thi cuối kỳ ({selectedDetailCourse?.finalWeight ?? 60}%)</span>
                         <span className="text-lg font-black text-gray-900 dark:text-white">
                           {detailScores?.finalExamScore !== null && detailScores?.finalExamScore !== undefined 
                             ? detailScores.finalExamScore.toFixed(1) 

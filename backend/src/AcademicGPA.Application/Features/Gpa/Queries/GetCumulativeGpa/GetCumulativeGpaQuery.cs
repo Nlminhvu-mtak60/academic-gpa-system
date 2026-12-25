@@ -55,23 +55,13 @@ public class GetCumulativeGpaQueryHandler : IRequestHandler<GetCumulativeGpaQuer
             .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
             .ToListAsync(cancellationToken);
 
-        var allCourses = academicYears
-            .SelectMany(ay => ay.Semesters)
-            .SelectMany(s => s.Courses)
-            .ToList();
+        // 4. Aggregate best attempts plus imported historical years/semesters
+        var aggregate = _gpaCalculator.CalculateAggregate(academicYears);
+        var cumulativeGpa10 = aggregate.Gpa10;
+        var cumulativeGpa4 = aggregate.Gpa4;
 
-        // 4. Filter to best attempts (deduplicating retakes)
-        var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var gradedBestAttempts = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
-
-        // 5. Calculate GPAs
-        var cumulativeGpa10 = _gpaCalculator.CalculateGpa10(gradedBestAttempts);
-        var cumulativeGpa4 = _gpaCalculator.CalculateGpa4(gradedBestAttempts);
-
-        // 6. Calculate credit progress
-        int totalCreditsCompleted = bestAttempts
-            .Where(c => c.Score != null && c.Score.IsPass == true)
-            .Sum(c => c.Credits);
+        // 5. Calculate credit progress
+        int totalCreditsCompleted = aggregate.PassedCredits;
 
         int totalCreditsRequired = profile.TotalRequiredCredits;
         decimal completionPercentage = 0;

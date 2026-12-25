@@ -62,7 +62,7 @@ public class AdminService : IAdminService
                 .Select(g => g.OrderByDescending(c => c.Score?.CourseScore ?? 0).First())
                 .ToList();
 
-            var graded = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+            var graded = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
             if (graded.Any())
             {
                 var totalCredits = graded.Sum(c => c.Credits);
@@ -157,7 +157,7 @@ public class AdminService : IAdminService
                     .Select(g => g.OrderByDescending(c => c.Score?.CourseScore ?? 0).First())
                     .ToList();
 
-                var graded = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+                var graded = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
                 if (graded.Any())
                 {
                     var totalCredits = graded.Sum(c => c.Credits);
@@ -242,7 +242,7 @@ public class AdminService : IAdminService
                 .Select(g => g.OrderByDescending(c => c.Score?.CourseScore ?? 0).First())
                 .ToList();
 
-            var graded = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+            var graded = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
             if (graded.Any())
             {
                 var totalCredits = graded.Sum(c => c.Credits);

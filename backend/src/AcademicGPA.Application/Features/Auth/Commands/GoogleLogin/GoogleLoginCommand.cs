@@ -1,3 +1,4 @@
+using AcademicGPA.Application.Common;
 using AcademicGPA.Application.Common.Exceptions;
 using AcademicGPA.Application.Common.Interfaces;
 using AcademicGPA.Application.Features.Auth.DTOs;
@@ -66,9 +67,9 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         // 2. Query user by GoogleId (if valid) OR Email
         var user = await _context.Users
             .Include(u => u.RefreshTokens)
-            .FirstOrDefaultAsync(u => 
-                (!string.IsNullOrEmpty(googleId) && u.GoogleId == googleId) || 
-                u.Email.ToLower() == cleanEmail, 
+            .FirstOrDefaultAsync(u =>
+                (!string.IsNullOrEmpty(googleId) && u.GoogleId == googleId) ||
+                u.Email.ToLower() == cleanEmail,
                 cancellationToken);
 
         if (user != null)
@@ -104,7 +105,8 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
                 PasswordHash = hashedFallback,
                 FirstName = firstName,
                 LastName = lastName,
-                Role = cleanEmail.Contains("admin") ? UserRole.Admin : UserRole.Student,
+                // Self sign-up is always a student; admin rights are only granted by an existing admin
+                Role = UserRole.Student,
                 GoogleId = googleId,
                 IsEmailVerified = true,
                 IsActive = true
@@ -138,7 +140,7 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
         // 6. Audit successful login safely
         try
         {
-            await _adminService.LogActivityAsync(user.Id, "Login (Google)", request.IpAddress, cancellationToken);
+            await _adminService.LogActivityAsync(user.Id, AuditActivities.LoginGoogle, request.IpAddress, cancellationToken);
         }
         catch
         {
@@ -157,7 +159,8 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             user.AvatarUrl,
             user.PreferredLanguage,
             user.PreferredTheme,
-            user.ForcePasswordChange
+            user.ForcePasswordChange,
+            user.OnboardingCompletedAt == null
         );
 
         return new AuthResponseDto(accessToken, refreshToken.Token, userDto);

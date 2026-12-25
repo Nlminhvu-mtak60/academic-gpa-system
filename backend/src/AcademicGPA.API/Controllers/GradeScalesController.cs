@@ -26,7 +26,9 @@ public class GradeScalesController : ControllerBase
         return Ok(new { success = true, data = result });
     }
 
+    // Grade scales are global (they can become the default for every student), so only admins may create them
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateGradeScale([FromBody] CreateGradeScaleCommand command)
     {
         var id = await _mediator.Send(command);

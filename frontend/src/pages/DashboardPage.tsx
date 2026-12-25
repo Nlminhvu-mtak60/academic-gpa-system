@@ -24,6 +24,13 @@ export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
   const { t, language } = useLanguage();
 
+  const avatarSrc = user?.avatarUrl
+    ? (user.avatarUrl.startsWith('http') || user.avatarUrl.startsWith('/') ? user.avatarUrl : `/${user.avatarUrl}`)
+    : null;
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  useEffect(() => setAvatarFailed(false), [avatarSrc]);
+  const initials = `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || '?';
+
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +63,7 @@ export const DashboardPage: React.FC = () => {
   };
 
   const getPassFailBadge = (isPass: boolean | null | undefined, score: number | null | undefined) => {
-    if (score === null || score === undefined) return <span className="text-gray-450 dark:text-gray-500">—</span>;
+    if (score === null || score === undefined) return <span className="text-gray-400 dark:text-gray-500">—</span>;
     return isPass ? (
       <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-50 text-green-700 border border-green-200 dark:bg-green-950/20 dark:text-green-400 dark:border-green-900/40">
         {t('scores.pass')}
@@ -102,7 +109,7 @@ export const DashboardPage: React.FC = () => {
       
       {/* Welcome Banner Card */}
       <div className="relative overflow-hidden bg-gradient-to-br from-brand-500 via-brand-600 to-indigo-700 text-white rounded-3xl p-8 shadow-xl shadow-brand-500/10 transition-all duration-300">
-        <div className="relative z-10 space-y-2">
+        <div className="relative z-10 space-y-2 md:pr-44 lg:pr-52">
           <span className="bg-white/10 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider backdrop-blur-md">
             {t('student')} Portal
           </span>
@@ -117,13 +124,26 @@ export const DashboardPage: React.FC = () => {
               : 'Track your cumulative GPA, credit progression status, and analyze your academic classification breakdown.'}
           </p>
         </div>
-        {/* Dynamic circular mesh graphic background */}
+        {/* Decorative rings behind the avatar */}
         <div className="absolute right-0 bottom-0 top-0 w-1/3 opacity-20 hidden md:block select-none pointer-events-none">
           <svg viewBox="0 0 100 100" className="h-full w-full fill-white">
-            <circle cx="90" cy="50" r="40" />
+            <circle cx="90" cy="50" r="40" className="opacity-40" />
             <circle cx="90" cy="50" r="30" className="opacity-40" />
-            <circle cx="90" cy="50" r="20" className="opacity-40" />
           </svg>
+        </div>
+
+        {/* Avatar (initials when there is no picture or it fails to load) */}
+        <div className="absolute right-10 top-1/2 -translate-y-1/2 hidden md:flex h-32 w-32 lg:h-40 lg:w-40 items-center justify-center rounded-full ring-4 ring-white/30 shadow-xl bg-white/15 overflow-hidden select-none">
+          {avatarSrc && !avatarFailed ? (
+            <img
+              src={avatarSrc}
+              alt={language === 'vi' ? 'Ảnh đại diện' : 'Avatar'}
+              className="h-full w-full object-cover"
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
+            <span className="text-4xl lg:text-5xl font-black text-white/90">{initials}</span>
+          )}
         </div>
       </div>
 
@@ -154,7 +174,7 @@ export const DashboardPage: React.FC = () => {
         <>
           {/* Active Status Ribbon */}
           {perf.currentAcademicYearName && (
-            <div className="bg-brand-50/50 dark:bg-brand-950/15 border border-brand-100 dark:border-brand-900/60 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm text-brand-750 dark:text-brand-350">
+            <div className="bg-brand-50/50 dark:bg-brand-950/15 border border-brand-100 dark:border-brand-900/60 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm text-brand-700 dark:text-brand-300">
               <div className="flex items-center gap-2">
                 <Calendar className="h-4.5 w-4.5 text-brand-500" />
                 <span className="font-semibold">{t('academicyears.current')}:</span>
@@ -162,7 +182,7 @@ export const DashboardPage: React.FC = () => {
                 <span className="text-gray-300 dark:text-gray-700 select-none">|</span>
                 <span className="font-bold text-brand-600 dark:text-brand-400">{perf.currentSemesterName || '—'}</span>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-500/10 border border-brand-500/20 text-brand-650 dark:text-brand-300 uppercase tracking-wide">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-brand-500/10 border border-brand-500/20 text-brand-600 dark:text-brand-300 uppercase tracking-wide">
                 <Sparkles className="h-3.5 w-3.5" />
                 Active Session
               </span>
@@ -223,7 +243,7 @@ export const DashboardPage: React.FC = () => {
                     {formatGpaVal(perf.cumulativeGpa10)}
                   </h3>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 font-medium">
-                    Hệ 4: <strong className="text-gray-850 dark:text-gray-200 text-sm font-bold">{formatGpaVal(perf.cumulativeGpa4)}</strong>
+                    Hệ 4: <strong className="text-gray-800 dark:text-gray-200 text-sm font-bold">{formatGpaVal(perf.cumulativeGpa4)}</strong>
                   </p>
                 </div>
                 <div className="p-3 bg-purple-50 text-purple-500 dark:bg-purple-950/30 rounded-2xl">
@@ -247,7 +267,7 @@ export const DashboardPage: React.FC = () => {
                   </p>
                   {summary?.goalProgress?.targetGpa10 ? (
                     <>
-                      <h3 className="text-4xl font-black text-indigo-650 dark:text-indigo-400 mt-3">
+                      <h3 className="text-4xl font-black text-indigo-600 dark:text-indigo-400 mt-3">
                         {summary.goalProgress.targetGpa10.toFixed(2)}
                       </h3>
                       <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1 font-medium leading-tight">
@@ -258,7 +278,7 @@ export const DashboardPage: React.FC = () => {
                         ) : (
                           <>
                             {language === 'vi' ? 'Cần đạt thêm: ' : 'Need: '}
-                            <strong className="text-gray-850 dark:text-gray-200 font-black">
+                            <strong className="text-gray-800 dark:text-gray-200 font-black">
                               {summary.goalProgress.requiredRemainingGpa !== null && summary.goalProgress.requiredRemainingGpa !== undefined
                                 ? summary.goalProgress.requiredRemainingGpa.toFixed(2)
                                 : '—'}
@@ -378,14 +398,14 @@ export const DashboardPage: React.FC = () => {
                         <th className="py-2.5 text-center">{t('scores.letterGrade')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-50 dark:divide-gray-850/50">
+                    <tbody className="divide-y divide-gray-50 dark:divide-gray-800/50">
                       {recent.map(c => (
-                        <tr key={c.id} className="hover:bg-gray-50/20 dark:hover:bg-gray-850/10 transition-colors">
+                        <tr key={c.id} className="hover:bg-gray-50/20 dark:hover:bg-gray-800/10 transition-colors">
                           <td className="py-3 font-semibold text-gray-700 dark:text-gray-300">{c.courseCode}</td>
                           <td className="py-3 font-bold text-gray-900 dark:text-white truncate max-w-[200px]" title={c.courseName}>
                             {c.courseName}
                           </td>
-                          <td className="py-3 text-center text-gray-800 dark:text-gray-250">{c.credits}</td>
+                          <td className="py-3 text-center text-gray-800 dark:text-gray-200">{c.credits}</td>
                           <td className="py-3 text-center font-extrabold">
                             {c.courseScore !== null && c.courseScore !== undefined 
                               ? c.courseScore.toFixed(1) 
@@ -413,28 +433,28 @@ export const DashboardPage: React.FC = () => {
                   <Sparkles className="h-5 w-5 text-yellow-500" />
                   Quick Actions
                 </h3>
-                <p className="text-xs text-gray-500 dark:text-gray-450 mt-1">
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   Navigate instantly to manage academic terms, course catalogs, or visualize detailed statistics reports.
                 </p>
                 
                 <div className="mt-5 space-y-3">
                   <Link
                     to="/gpa"
-                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-850/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
+                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
                   >
                     <span>{t('gpa.title')}</span>
                     <ArrowRight className="h-4 w-4 text-gray-400" />
                   </Link>
                   <Link
                     to="/statistics"
-                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-850/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
+                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
                   >
                     <span>View Academic Charts & Stats</span>
                     <ArrowRight className="h-4 w-4 text-gray-400" />
                   </Link>
                   <Link
                     to="/academic-years"
-                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-850/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
+                    className="flex items-center justify-between p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-sm font-semibold text-gray-700 dark:text-gray-200 transition-all hover:scale-[1.01]"
                   >
                     <span>{t('nav.academicYears')}</span>
                     <ArrowRight className="h-4 w-4 text-gray-400" />
@@ -442,7 +462,7 @@ export const DashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-850 text-[11px] text-gray-500 leading-relaxed">
+              <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-800 text-[11px] text-gray-500 leading-relaxed">
                 <strong>GPA Rule Summary:</strong> attendance (10%) + continuous (30%) + final exam (60%) rounded to nearest 0.5 for components and 1 decimal place overall.
               </div>
             </div>

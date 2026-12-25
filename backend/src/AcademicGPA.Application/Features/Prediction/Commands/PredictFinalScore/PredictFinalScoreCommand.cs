@@ -13,7 +13,10 @@ namespace AcademicGPA.Application.Features.Prediction.Commands.PredictFinalScore
 public record PredictFinalScoreCommand(
     decimal AttendanceScore,
     decimal ContinuousScore,
-    string TargetGrade
+    string TargetGrade,
+    int AttendanceWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultAttendance,
+    int ContinuousWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultContinuous,
+    int FinalWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultFinal
 ) : IRequest<FinalScorePredictionDto>;
 
 /// <summary>
@@ -38,6 +41,11 @@ public class PredictFinalScoreCommandValidator : AbstractValidator<PredictFinalS
             .WithMessage("Target grade is required.")
             .Must(grade => ValidGrades.Contains(grade))
             .WithMessage("Target grade must be one of: A+, A, B+, B, C+, C, D+, D.");
+
+        RuleFor(x => new AcademicGPA.Domain.ValueObjects.ScoreWeights(x.AttendanceWeight, x.ContinuousWeight, x.FinalWeight))
+            .Must(w => w.IsValid && w.Final > 0)
+            .WithName("weights")
+            .WithMessage("Weights must be between 0 and 100, add up to 100, and include a final exam weight.");
     }
 }
 
@@ -58,7 +66,8 @@ public class PredictFinalScoreCommandHandler : IRequestHandler<PredictFinalScore
         var result = _predictionService.PredictFinalScore(
             request.AttendanceScore,
             request.ContinuousScore,
-            request.TargetGrade);
+            request.TargetGrade,
+            new AcademicGPA.Domain.ValueObjects.ScoreWeights(request.AttendanceWeight, request.ContinuousWeight, request.FinalWeight));
 
         return Task.FromResult(result);
     }

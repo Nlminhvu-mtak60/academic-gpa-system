@@ -61,8 +61,21 @@ public class GetSemesterGpaQueryHandler : IRequestHandler<GetSemesterGpaQuery, S
             throw new NotFoundException("Semester", request.SemesterId);
         }
 
+        // Imported historical semesters have no courses; report their imported totals
+        if (semester.IsImported)
+        {
+            return new SemesterGpaDto(
+                semester.Id,
+                semester.ImportedGpa10,
+                semester.ImportedGpa4,
+                semester.ImportedCredits,
+                semester.ImportedCredits,
+                0
+            );
+        }
+
         var activeCourses = semester.Courses.ToList();
-        var gradedCourses = activeCourses.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var gradedCourses = activeCourses.Where(c => c.CountsTowardGpa).ToList();
 
         var gpa10 = _gpaCalculator.CalculateGpa10(gradedCourses);
         var gpa4 = _gpaCalculator.CalculateGpa4(gradedCourses);

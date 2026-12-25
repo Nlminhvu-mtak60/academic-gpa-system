@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
-import { aiAdvisorApi, ConversationDto, ConversationMessageDto } from '../api/aiAdvisorApi';
 import { statisticsApi, StrengthsWeaknessesDto, CreditProgressDto } from '../api/statisticsApi';
 import { dashboardApi, DashboardSummaryDto } from '../api/dashboardApi';
+import { ChatThread } from '../components/chat/ChatThread';
+import { useAdvisorChat } from '../hooks/useAdvisorChat';
 import {
   Sparkles,
   Send,
@@ -21,47 +22,44 @@ import {
   BookOpen,
   Clock,
   AlertCircle,
-  Info
+  Info,
+  Paperclip,
+  FileText,
+  X
 } from 'lucide-react';
 
 export const AiAdvisorDashboard: React.FC = () => {
   const { t, language } = useLanguage();
   const { user } = useAuth();
 
-  // Conversations states
-  const [conversations, setConversations] = useState<ConversationDto[]>([]);
-  const [activeConversation, setActiveConversation] = useState<ConversationDto | null>(null);
-  const [messages, setMessages] = useState<ConversationMessageDto[]>([]);
-  
+  // Conversation list, thread, attachments and sending (shared with the owl companion)
+  const chat = useAdvisorChat();
+  const {
+    conversations,
+    activeConversation,
+    setActiveConversation,
+    loadingConversations,
+    starting: startingConversation,
+    deletingId,
+  } = chat;
+
   // Loading states
-  const [loadingConversations, setLoadingConversations] = useState(false);
-  const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingInsights, setLoadingInsights] = useState(false);
-  const [sendingMessage, setSendingMessage] = useState(false);
-  const [startingConversation, setStartingConversation] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Academic insights states
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummaryDto | null>(null);
   const [strengthsWeaknesses, setStrengthsWeaknesses] = useState<StrengthsWeaknessesDto | null>(null);
   const [creditProgress, setCreditProgress] = useState<CreditProgressDto | null>(null);
 
-  // Chat message input
-  const [inputText, setInputText] = useState('');
-  
   // Custom target GPA calculator state
   const [simTargetGpa, setSimTargetGpa] = useState<number>(8.0);
 
   // Error/Alert states
-  const [chatError, setChatError] = useState<string | null>(null);
   const [insightsError, setInsightsError] = useState<string | null>(null);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Load all initial data on mount
+  // Load academic insights on mount
   useEffect(() => {
     fetchAcademicInsights();
-    fetchConversations();
   }, []);
 
   // Sync simulator target to current active goal target if available
@@ -70,20 +68,6 @@ export const AiAdvisorDashboard: React.FC = () => {
       setSimTargetGpa(dashboardSummary.goalProgress.targetGpa10);
     }
   }, [dashboardSummary]);
-
-  // Load messages when active conversation changes
-  useEffect(() => {
-    if (activeConversation) {
-      fetchMessages(activeConversation.id);
-    } else {
-      setMessages([]);
-    }
-  }, [activeConversation]);
-
-  // Scroll chat window to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
 
   const fetchAcademicInsights = async () => {
     try {
@@ -106,183 +90,15 @@ export const AiAdvisorDashboard: React.FC = () => {
     }
   };
 
-  const fetchConversations = async () => {
-    try {
-      setLoadingConversations(true);
-      const res = await aiAdvisorApi.getConversations(1, 50);
-      if (res.success) {
-        setConversations(res.data || []);
-        if (res.data && res.data.length > 0 && !activeConversation) {
-          setActiveConversation(res.data[0]);
-        }
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoadingConversations(false);
-    }
+  const handleStartConversation = () => {
+    chat.startConversation();
   };
 
-  const fetchMessages = async (id: string) => {
-    try {
-      setLoadingMessages(true);
-      setChatError(null);
-      const res = await aiAdvisorApi.getMessages(id);
-      if (res.success) {
-        setMessages(res.data || []);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setChatError(t('aiAdvisor.errLoadMessages') || 'Failed to load chat history.');
-    } finally {
-      setLoadingMessages(false);
-    }
-  };
-
-  const handleStartConversation = async () => {
-    if (conversations.length >= 50) {
-      setChatError(t('aiAdvisor.threadLimitExceeded') || 'Maximum limit of 50 conversations reached.');
-      return;
-    }
-
-    try {
-      setStartingConversation(true);
-      setChatError(null);
-      const defaultTitle = language === 'vi' 
-        ? `Tư vấn ngày ${new Date().toLocaleDateString('vi-VN')}` 
-        : `Advisor Session - ${new Date().toLocaleDateString('en-US')}`;
-      
-      const res = await aiAdvisorApi.startConversation(defaultTitle);
-      if (res.success) {
-        setConversations(prev => [res.data, ...prev]);
-        setActiveConversation(res.data);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setChatError(err.response?.data?.message || t('aiAdvisor.errStartThread') || 'Failed to start conversation.');
-    } finally {
-      setStartingConversation(false);
-    }
-  };
-
-  const handleDeleteConversation = async (id: string, e: React.MouseEvent) => {
+  const handleDeleteConversation = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm(t('aiAdvisor.deleteConfirm') || 'Are you sure you want to delete this conversation?')) {
-      return;
+    if (window.confirm(t('aiAdvisor.deleteConfirm') || 'Are you sure you want to delete this conversation?')) {
+      chat.deleteConversation(id);
     }
-
-    try {
-      setDeletingId(id);
-      await aiAdvisorApi.deleteConversation(id);
-      setConversations(prev => prev.filter(c => c.id !== id));
-      if (activeConversation?.id === id) {
-        const remaining = conversations.filter(c => c.id !== id);
-        setActiveConversation(remaining.length > 0 ? remaining[0] : null);
-      }
-    } catch (err: any) {
-      console.error(err);
-      setChatError(t('aiAdvisor.errDeleteThread') || 'Failed to delete conversation.');
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !activeConversation || sendingMessage) return;
-
-    const messageText = inputText.trim();
-    setInputText('');
-    setChatError(null);
-
-    // Append user message immediately locally for interactive feedback
-    const tempUserMsg: ConversationMessageDto = {
-      role: 'user',
-      content: messageText,
-      createdAt: new Date().toISOString()
-    };
-    setMessages(prev => [...prev, tempUserMsg]);
-    setSendingMessage(true);
-
-    try {
-      const res = await aiAdvisorApi.sendMessage(activeConversation.id, messageText);
-      if (res.success) {
-        const tempAssistantMsg: ConversationMessageDto = {
-          role: 'assistant',
-          content: res.data.reply,
-          createdAt: res.data.createdAt
-        };
-        setMessages(prev => [...prev, tempAssistantMsg]);
-      }
-    } catch (err: any) {
-      console.error(err);
-      // Remove the unsent user message or keep it and show error
-      setChatError(err.response?.data?.message || err.message || t('aiAdvisor.errSendMessage') || 'Failed to send message.');
-    } finally {
-      setSendingMessage(false);
-    }
-  };
-
-  // Custom markdown simple renderer for safety and compatibility
-  const renderMarkdown = (text: string) => {
-    const lines = text.split('\n');
-    let inList = false;
-    const listItems: React.ReactNode[] = [];
-    const renderedElements: React.ReactNode[] = [];
-
-    const parseInline = (line: string) => {
-      const parts = line.split('**');
-      return parts.map((part, i) => {
-        if (i % 2 === 1) {
-          return <strong key={i} className="font-extrabold text-gray-900 dark:text-white">{part}</strong>;
-        }
-        return part;
-      });
-    };
-
-    lines.forEach((line, index) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith('###')) {
-        if (inList) {
-          renderedElements.push(<ul key={`list-${index}`} className="list-disc pl-5 my-2 space-y-1">{[...listItems]}</ul>);
-          listItems.length = 0;
-          inList = false;
-        }
-        const titleText = trimmed.replace(/^###\s*/, '');
-        renderedElements.push(
-          <h4 key={index} className="text-base font-black text-indigo-750 dark:text-brand-400 mt-4 mb-2 first:mt-0 border-b border-gray-150 dark:border-gray-800 pb-1">
-            {parseInline(titleText)}
-          </h4>
-        );
-      } else if (trimmed.startsWith('-')) {
-        inList = true;
-        const itemText = trimmed.replace(/^-\s*/, '');
-        listItems.push(<li key={index} className="text-sm text-gray-700 dark:text-gray-300 ml-1 leading-relaxed">{parseInline(itemText)}</li>);
-      } else if (trimmed === '') {
-        if (inList) {
-          renderedElements.push(<ul key={`list-${index}`} className="list-disc pl-5 my-2 space-y-1">{[...listItems]}</ul>);
-          listItems.length = 0;
-          inList = false;
-        }
-      } else {
-        if (inList) {
-          renderedElements.push(<ul key={`list-${index}`} className="list-disc pl-5 my-2 space-y-1">{[...listItems]}</ul>);
-          listItems.length = 0;
-          inList = false;
-        }
-        renderedElements.push(
-          <p key={index} className="text-sm text-gray-700 dark:text-gray-300 my-1.5 leading-relaxed">
-            {parseInline(line)}
-          </p>
-        );
-      }
-    });
-
-    if (inList && listItems.length > 0) {
-      renderedElements.push(<ul key={`list-end`} className="list-disc pl-5 my-2 space-y-1">{[...listItems]}</ul>);
-    }
-
-    return <div className="space-y-1">{renderedElements}</div>;
   };
 
   // Live Calculator formulas
@@ -412,7 +228,7 @@ export const AiAdvisorDashboard: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               
               {/* GPA Metric Display */}
-              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-2xl border border-gray-100 dark:border-gray-850 flex flex-col justify-between">
+              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col justify-between">
                 <div>
                   <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">{t('gpa.cumulative')}</p>
                   <h3 className="text-4xl font-black text-brand-600 dark:text-brand-400 mt-2">
@@ -420,7 +236,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                   </h3>
                   <p className="text-xs text-gray-500 mt-1">
                     {language === 'vi' ? 'Điểm Hệ 4.0: ' : '4.0 Scale: '}
-                    <strong className="text-gray-850 dark:text-gray-200 font-bold">
+                    <strong className="text-gray-800 dark:text-gray-200 font-bold">
                       {dashboardSummary?.performanceSummary?.cumulativeGpa4?.toFixed(2) || '—'}
                     </strong>
                   </p>
@@ -434,7 +250,7 @@ export const AiAdvisorDashboard: React.FC = () => {
               </div>
 
               {/* Credits Metric Display */}
-              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-2xl border border-gray-100 dark:border-gray-850 flex flex-col justify-between">
+              <div className="bg-gray-50 dark:bg-gray-950 p-5 rounded-2xl border border-gray-100 dark:border-gray-800 flex flex-col justify-between">
                 <div>
                   <p className="text-xs text-gray-400 font-bold uppercase tracking-wider">{t('gpa.progress')}</p>
                   <h3 className="text-2xl font-black text-gray-900 dark:text-white mt-2">
@@ -550,7 +366,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                   step="0.05"
                   value={simTargetGpa}
                   onChange={(e) => setSimTargetGpa(parseFloat(e.target.value))}
-                  className="w-full h-2 bg-gray-200 dark:bg-gray-850 rounded-lg appearance-none cursor-pointer accent-brand-500"
+                  className="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded-lg appearance-none cursor-pointer accent-brand-500"
                 />
                 <div className="flex justify-between text-[10px] text-gray-400 font-bold select-none">
                   <span>4.0</span>
@@ -574,7 +390,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                   {getFeasibilityBadge(feasibility)}
                 </div>
 
-                <div className="flex gap-2 text-xs font-semibold leading-relaxed text-indigo-850 dark:text-indigo-300">
+                <div className="flex gap-2 text-xs font-semibold leading-relaxed text-indigo-800 dark:text-indigo-300">
                   <Info className="h-4 w-4 text-indigo-500 flex-shrink-0 mt-0.5" />
                   <p>{adviceMessage}</p>
                 </div>
@@ -620,7 +436,7 @@ export const AiAdvisorDashboard: React.FC = () => {
           <div className="flex-1 flex overflow-hidden">
             
             {/* Left sidebar list (smaller sidebar inside card) */}
-            <div className="w-1/3 border-r border-gray-150 dark:border-gray-800 overflow-y-auto flex flex-col bg-gray-50/50 dark:bg-gray-950/20">
+            <div className="w-1/3 border-r border-gray-100 dark:border-gray-800 overflow-y-auto flex flex-col bg-gray-50/50 dark:bg-gray-950/20">
               {loadingConversations ? (
                 <div className="flex justify-center p-6">
                   <Loader2 className="h-5 w-5 animate-spin text-brand-500" />
@@ -630,7 +446,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                   {t('aiAdvisor.noConversations') || 'No conversations'}
                 </div>
               ) : (
-                <div className="divide-y divide-gray-100 dark:divide-gray-850/50">
+                <div className="divide-y divide-gray-100 dark:divide-gray-800/50">
                   {conversations.map((c) => {
                     const isActive = activeConversation?.id === c.id;
                     const isDeleting = deletingId === c.id;
@@ -641,7 +457,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                         className={`p-3 cursor-pointer text-left transition-colors relative group select-none ${
                           isActive 
                             ? 'bg-white dark:bg-gray-900 border-l-2 border-brand-500 font-bold' 
-                            : 'hover:bg-gray-100/50 dark:hover:bg-gray-850/20'
+                            : 'hover:bg-gray-100/50 dark:hover:bg-gray-800/20'
                         }`}
                       >
                         <div className="pr-4 space-y-1">
@@ -673,123 +489,23 @@ export const AiAdvisorDashboard: React.FC = () => {
             </div>
 
             {/* Right Chat Dialogue Screen */}
-            <div className="w-2/3 flex flex-col h-full overflow-hidden bg-white dark:bg-gray-900">
-              
-              {/* Message scroll log area */}
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {chatError && (
-                  <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 dark:bg-red-950/10 dark:border-red-900/40 text-red-700 dark:text-red-400 text-xs font-semibold flex items-center gap-2 select-none">
-                    <AlertCircle className="h-4.5 w-4.5 flex-shrink-0" />
-                    <span>{chatError}</span>
-                  </div>
-                )}
-
-                {!activeConversation ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
-                    <div className="p-3 bg-brand-50 dark:bg-brand-950/30 rounded-2xl text-brand-500">
-                      <Brain className="h-8 w-8" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-800 dark:text-white">
-                        {language === 'vi' ? 'Bắt Đầu Tư Vấn' : 'Academic AI Chat'}
-                      </h4>
-                      <p className="text-xs text-gray-400 mt-1 max-w-[200px] leading-relaxed">
-                        {language === 'vi'
-                          ? 'Bấm nút "New" để tạo cuộc hội thoại mới với Cố vấn.'
-                          : 'Click the "New" button to start consulting your academic records.'}
-                      </p>
-                    </div>
-                  </div>
-                ) : loadingMessages ? (
-                  <div className="h-full flex items-center justify-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-brand-500" />
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center p-4 text-gray-400 space-y-2">
-                    <Sparkles className="h-8 w-8 text-yellow-500" />
-                    <p className="text-xs italic max-w-[200px] leading-relaxed">
-                      {language === 'vi' 
-                        ? 'Hỏi cố vấn về điểm số, lộ trình học tập, môn học cần tập trung, hoặc đề xuất cải thiện GPA.' 
-                        : 'Ask your advisor about grades, target plans, weak points, or credit loads.'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {messages.map((m, i) => {
-                      const isUser = m.role === 'user';
-                      return (
-                        <div
-                          key={i}
-                          className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
-                        >
-                          <div
-                            className={`max-w-[90%] rounded-2xl p-3.5 text-left border ${
-                              isUser
-                                ? 'bg-indigo-650 text-white border-indigo-700 shadow-md shadow-indigo-600/5'
-                                : 'bg-gray-50 text-gray-800 border-gray-150 dark:bg-gray-950/50 dark:text-gray-200 dark:border-gray-800/80 shadow-sm'
-                            }`}
-                          >
-                            {!isUser ? (
-                              renderMarkdown(m.content)
-                            ) : (
-                              <p className="text-sm font-semibold whitespace-pre-wrap leading-relaxed">{m.content}</p>
-                            )}
-                            <span className={`text-[8px] mt-1.5 block select-none ${isUser ? 'text-white/60 text-right' : 'text-gray-400 text-left'}`}>
-                              {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {sendingMessage && (
-                      <div className="flex justify-start">
-                        <div className="bg-gray-50 border border-gray-150 dark:bg-gray-950/50 dark:border-gray-800/80 rounded-2xl p-4 flex items-center gap-2.5">
-                          <Loader2 className="h-4 w-4 animate-spin text-brand-500" />
-                          <span className="text-xs text-gray-500 italic select-none">
-                            {language === 'vi' ? 'Cố vấn đang suy nghĩ...' : 'Advisor is analyzing...'}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <div ref={messagesEndRef} />
-                  </div>
-                )}
-              </div>
-
-              {/* Chat Input form area */}
-              {activeConversation && (
-                <div className="p-3 border-t border-gray-150 dark:border-gray-850">
-                  <form onSubmit={handleSendMessage} className="flex gap-2">
-                    <input
-                      type="text"
-                      disabled={sendingMessage || loadingMessages}
-                      value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
-                      placeholder={language === 'vi' ? 'Nhập câu hỏi ở đây...' : 'Ask advisor here...'}
-                      className="flex-1 bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-850 px-4 py-2.5 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900 dark:text-white disabled:opacity-50"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!inputText.trim() || sendingMessage || loadingMessages}
-                      className="p-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 shadow-md shadow-indigo-600/10 flex items-center justify-center transition-colors"
-                    >
-                      <Send className="h-4.5 w-4.5" />
-                    </button>
-                  </form>
-                  
-                  {/* Limits and security notice info bar */}
-                  <div className="flex justify-between items-center text-[9px] text-gray-400 mt-2 px-1 select-none font-medium">
-                    <span className="flex items-center gap-0.5">
-                      <Clock className="h-3 w-3" />
-                      {language === 'vi' ? 'Giới hạn: 20 tin nhắn/giờ' : 'Limit: 20 msgs/hour'}
-                    </span>
-                    <span>
-                      {language === 'vi' ? 'Quyền riêng tư được bảo vệ' : 'Anonymized & Secured'}
-                    </span>
-                  </div>
-                </div>
-              )}
-
+            <div className="w-2/3 flex flex-col h-full overflow-hidden">
+              <ChatThread
+                chat={chat}
+                suggestions={language === 'vi'
+                  ? [
+                      'Phân tích kết quả học tập của tôi',
+                      'Tôi muốn tốt nghiệp loại Giỏi thì cần đạt bao nhiêu?',
+                      'Môn đang học cần thi bao nhiêu để được B+?',
+                      'GPA được tính như thế nào?',
+                    ]
+                  : [
+                      'Analyze my academic performance',
+                      'What do I need to graduate with a Good classification?',
+                      'What final exam score do I need for a B+ in my current courses?',
+                      'How is GPA calculated?',
+                    ]}
+              />
             </div>
 
           </div>

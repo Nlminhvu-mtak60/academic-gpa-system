@@ -8,6 +8,8 @@ namespace AcademicGPA.Infrastructure.Services;
 
 public class GoogleAuthService : IGoogleAuthService
 {
+    private static readonly string[] ValidIssuers = { "accounts.google.com", "https://accounts.google.com" };
+
     private readonly HttpClient _httpClient;
     private readonly ILogger<GoogleAuthService> _logger;
     private readonly IConfiguration _configuration;
@@ -21,67 +23,23 @@ public class GoogleAuthService : IGoogleAuthService
 
     public async Task<GoogleUserInfo?> VerifyTokenAsync(string idToken)
     {
-        if (idToken.StartsWith("mock-google-oauth-id-token"))
+        var clientId = _configuration["Google:ClientId"]?.Trim();
+        if (string.IsNullOrEmpty(clientId))
         {
-            if (idToken.StartsWith("mock-google-oauth-id-token-custom:"))
-            {
-                var parts = idToken.Split(':');
-                if (parts.Length >= 4)
-                {
-                    var customEmail = parts[1];
-                    var customFirstName = parts[2];
-                    var customLastName = parts[3];
-
-                    return new GoogleUserInfo(
-                        GoogleId: $"google-mock-id-custom-{customEmail}",
-                        Email: customEmail,
-                        FirstName: customFirstName,
-                        LastName: customLastName
-                    );
-                }
-            }
-
-            if (idToken.EndsWith("-admin"))
-            {
-                return new GoogleUserInfo(
-                    GoogleId: "google-mock-id-admin-12345",
-                    Email: "google-mock-admin@example.com",
-                    FirstName: "Google",
-                    LastName: "Admin"
-                );
-            }
-            else if (idToken.EndsWith("-student"))
-            {
-                return new GoogleUserInfo(
-                    GoogleId: "google-mock-id-student-12345",
-                    Email: "google-mock-student@example.com",
-                    FirstName: "Google",
-                    LastName: "Student"
-                );
-            }
-            else // -new or any other
-            {
-                var uniqueId = Guid.NewGuid().ToString("N")[..8];
-                return new GoogleUserInfo(
-                    GoogleId: $"google-mock-id-new-{uniqueId}",
-                    Email: $"new-google-student-{uniqueId}@example.com",
-                    FirstName: "Google New",
-                    LastName: $"Student {uniqueId}"
-                );
-            }
+            // Fail closed: without a client id the token audience cannot be checked
+            _logger.LogError("Google:ClientId is not configured; Google sign-in is disabled.");
+            return null;
         }
 
         try
         {
-            // Call Google token info validation endpoint
-            var url = $"https://oauth2.googleapis.com/tokeninfo?id_token={idToken}";
+            // Google validates the signature and expiry of the ID token
+            var url = $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(idToken)}";
             var response = await _httpClient.GetAsync(url);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorBody = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning("Google ID token verification failed with status: {StatusCode}. Response: {ErrorBody}. Token length: {TokenLength}", 
-                    response.StatusCode, errorBody, idToken?.Length ?? 0);
+                _logger.LogWarning("Google ID token verification failed with status {StatusCode}.", response.StatusCode);
                 return null;
             }
 
@@ -91,17 +49,22 @@ public class GoogleAuthService : IGoogleAuthService
                 return null;
             }
 
-            var clientId = _configuration["Google:ClientId"]?.Trim().Trim('"');
-            var tokenAudience = payload.Aud?.Trim().Trim('"');
-
-            if (!string.IsNullOrEmpty(clientId) && !string.Equals(tokenAudience, clientId, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(payload.Aud, clientId, StringComparison.Ordinal))
             {
-                _logger.LogWarning("Google ID token audience mismatch. Expected: '{Expected}', Got: '{Got}'", clientId, tokenAudience);
-                // Also accept if tokenAudience contains client ID prefix
-                if (tokenAudience == null || !tokenAudience.Contains("464702836995"))
-                {
-                    return null;
-                }
+                _logger.LogWarning("Google ID token rejected: audience does not match the configured client id.");
+                return null;
+            }
+
+            if (!ValidIssuers.Contains(payload.Iss))
+            {
+                _logger.LogWarning("Google ID token rejected: unexpected issuer.");
+                return null;
+            }
+
+            if (!string.Equals(payload.EmailVerified, "true", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("Google ID token rejected: email address is not verified by Google.");
+                return null;
             }
 
             var firstName = payload.GivenName;
@@ -144,8 +107,14 @@ public class GoogleAuthService : IGoogleAuthService
         [JsonPropertyName("email")]
         public string Email { get; set; } = string.Empty;
 
+        [JsonPropertyName("email_verified")]
+        public string? EmailVerified { get; set; }
+
         [JsonPropertyName("aud")]
         public string Aud { get; set; } = string.Empty;
+
+        [JsonPropertyName("iss")]
+        public string Iss { get; set; } = string.Empty;
 
         [JsonPropertyName("name")]
         public string? Name { get; set; }

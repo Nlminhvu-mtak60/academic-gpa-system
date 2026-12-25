@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { LegalDocumentDialog, LegalDocument } from './legal/LegalDocumentDialog';
 import { KeyRound, Mail, User, AlertCircle, BookOpen, Eye, EyeOff } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
@@ -16,6 +17,10 @@ export const RegisterPage: React.FC = () => {
   const [lastName, setLastName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [acceptPrivacyPolicy, setAcceptPrivacyPolicy] = useState(false);
+  const [acceptAiProcessing, setAcceptAiProcessing] = useState(false);
+  // Policy documents open in a dialog so the filled-in form is kept
+  const [legalDoc, setLegalDoc] = useState<LegalDocument | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,11 +29,16 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
+    if (!acceptPrivacyPolicy) {
+      setError('Bạn cần đồng ý với Chính sách bảo vệ dữ liệu cá nhân và Điều khoản sử dụng để tạo tài khoản.');
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
 
     try {
-      await register({ email, password, firstName, lastName });
+      await register({ email, password, firstName, lastName, acceptPrivacyPolicy, acceptAiProcessing });
       navigate('/dashboard');
     } catch (err: any) {
       const errors = err.response?.data?.errors;
@@ -144,6 +154,41 @@ export const RegisterPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="space-y-3 pt-2">
+          <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-300">
+            <input
+              type="checkbox"
+              checked={acceptPrivacyPolicy}
+              onChange={(e) => setAcceptPrivacyPolicy(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+            />
+            <span>
+              Tôi đã đọc và đồng ý với{' '}
+              <button type="button" onClick={() => setLegalDoc('privacy')} className="font-medium text-brand-500 hover:underline">
+                Chính sách bảo vệ dữ liệu cá nhân
+              </button>{' '}
+              và{' '}
+              <button type="button" onClick={() => setLegalDoc('terms')} className="font-medium text-brand-500 hover:underline">
+                Điều khoản sử dụng
+              </button>
+              . <span className="text-red-500">(bắt buộc)</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2.5 text-sm text-gray-700 dark:text-gray-300">
+            <input
+              type="checkbox"
+              checked={acceptAiProcessing}
+              onChange={(e) => setAcceptAiProcessing(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-500 focus:ring-brand-500"
+            />
+            <span>
+              Tôi đồng ý cho phép gửi dữ liệu học tập, tin nhắn tư vấn và ảnh/PDF bảng điểm tới dịch vụ AI
+              Google Gemini (máy chủ ở nước ngoài) để dùng AI Advisor và nhận dạng bảng điểm.{' '}
+              <span className="text-gray-500">(tuỳ chọn, có thể thay đổi trong Cài đặt)</span>
+            </span>
+          </label>
+        </div>
+
         <button
           type="submit"
           disabled={submitting}
@@ -161,6 +206,16 @@ export const RegisterPage: React.FC = () => {
           {t('register.loginLink')}
         </Link>
       </div>
+
+      {legalDoc && (
+        <LegalDocumentDialog
+          document={legalDoc}
+          onOpen={setLegalDoc}
+          onClose={() => setLegalDoc(null)}
+          onAccept={() => setAcceptPrivacyPolicy(true)}
+          closeLabel="Quay lại đăng ký"
+        />
+      )}
     </div>
   );
 };

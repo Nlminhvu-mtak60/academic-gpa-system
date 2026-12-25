@@ -40,9 +40,12 @@ public class ExceptionHandlingMiddleware
             NotFoundException notFoundEx => CreateErrorResponse(context, StatusCodes.Status404NotFound, notFoundEx.Message),
             UnprocessableEntityException unprocessableEx => CreateErrorResponse(context, StatusCodes.Status422UnprocessableEntity, unprocessableEx.Message),
             RateLimitException rateLimitEx => CreateErrorResponse(context, StatusCodes.Status429TooManyRequests, rateLimitEx.Message),
+            ServiceUnavailableException unavailableEx => CreateErrorResponse(context, StatusCodes.Status503ServiceUnavailable, unavailableEx.Message),
+            ConsentRequiredException consentEx => CreateConsentRequiredResponse(context, consentEx),
             ForbiddenException forbiddenEx => CreateErrorResponse(context, StatusCodes.Status403Forbidden, forbiddenEx.Message),
             UnauthorizedAccessException unauthorizedEx => CreateErrorResponse(context, StatusCodes.Status401Unauthorized, unauthorizedEx.Message),
-            _ => CreateErrorResponse(context, StatusCodes.Status500InternalServerError, $"{exception.GetType().Name}: {exception.Message} | Inner: {exception.InnerException?.Message}")
+            // Details stay in the server log; clients only get a generic message
+            _ => CreateErrorResponse(context, StatusCodes.Status500InternalServerError, "An internal server error occurred.")
         };
 
         var options = new JsonSerializerOptions 
@@ -71,6 +74,17 @@ public class ExceptionHandlingMiddleware
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
         return new ApiResponse(false, null, exception.Errors);
+    }
+
+    private static ApiResponse CreateConsentRequiredResponse(HttpContext context, ConsentRequiredException exception)
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        var errors = new Dictionary<string, string[]>
+        {
+            { "consent", new[] { exception.ConsentType } },
+            { "error", new[] { exception.Message } }
+        };
+        return new ApiResponse(false, null, errors);
     }
 
     private static ApiResponse CreateErrorResponse(HttpContext context, int statusCode, string message)

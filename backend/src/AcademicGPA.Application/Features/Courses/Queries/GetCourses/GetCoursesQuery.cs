@@ -92,7 +92,11 @@ public class GetCoursesQueryHandler : IRequestHandler<GetCoursesQuery, IReadOnly
                     classification,
                     isPass,
                     c.Score.UpdatedAt
-                ) : null
+                ) : null,
+                c.ExcludeFromGpa,
+                c.AttendanceWeight,
+                c.ContinuousWeight,
+                c.FinalWeight
             );
         }).ToList();
     }

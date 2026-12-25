@@ -1,7 +1,7 @@
 import axiosInstance from './axiosInstance';
 
 export const authApi = {
-  register: async (data: Record<string, string>) => {
+  register: async (data: Record<string, string | boolean>) => {
     const response = await axiosInstance.post('/v1/auth/register', data);
     return response.data;
   },

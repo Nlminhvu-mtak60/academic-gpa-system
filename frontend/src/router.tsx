@@ -4,6 +4,9 @@ import StudentLayout from './components/layout/StudentLayout';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
+import PrivacyPolicyPage from './pages/legal/PrivacyPolicyPage';
+import TermsPage from './pages/legal/TermsPage';
 import DashboardPage from './pages/DashboardPage';
 import ProfilePage from './pages/ProfilePage';
 import AcademicYearsPage from './pages/AcademicYearsPage';
@@ -42,7 +45,20 @@ export const router = createBrowserRouter([
         path: '/forgot-password',
         element: <ForgotPasswordPage />,
       },
+      {
+        path: '/reset-password',
+        element: <ResetPasswordPage />,
+      },
     ],
+  },
+  // Legal documents are public, whether signed in or not
+  {
+    path: '/privacy-policy',
+    element: <PrivacyPolicyPage />,
+  },
+  {
+    path: '/terms',
+    element: <TermsPage />,
   },
   {
     element: <StudentLayout />,

@@ -10,7 +10,7 @@ namespace AcademicGPA.Application.Features.Statistics.Queries.GetStrengthsWeakne
 /// <summary>
 /// Query to analyze student strengths and weaknesses by course score.
 /// </summary>
-public record GetStrengthsWeaknessesQuery : IRequest<StrengthsWeaknessesDto>;
+public record GetStrengthsWeaknessesQuery(Guid? AcademicYearId = null) : IRequest<StrengthsWeaknessesDto>;
 
 public class GetStrengthsWeaknessesQueryHandler : IRequestHandler<GetStrengthsWeaknessesQuery, StrengthsWeaknessesDto>
 {
@@ -33,6 +33,6 @@ public class GetStrengthsWeaknessesQueryHandler : IRequestHandler<GetStrengthsWe
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
-        return await _statisticsService.GetStrengthsWeaknessesAsync(userId, cancellationToken);
+        return await _statisticsService.GetStrengthsWeaknessesAsync(userId, request.AcademicYearId, cancellationToken);
     }
 }

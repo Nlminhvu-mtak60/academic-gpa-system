@@ -86,7 +86,7 @@ public class GetSemestersQueryHandler : IRequestHandler<GetSemestersQuery, IRead
                 var semCourses = s.Courses.Where(c => !c.IsDeleted).ToList();
                 var totalCredits = semCourses.Sum(c => c.Credits);
                 var bestAttempts = _gpaCalculator.FilterBestAttempts(semCourses).ToList();
-                var gradedBestAttempts = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+                var gradedBestAttempts = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
 
                 var completedCredits = bestAttempts
                     .Where(c => c.Score != null && (c.Score.IsPass == true || (c.Score.CourseScore.HasValue && c.Score.CourseScore.Value >= 4.0m)))

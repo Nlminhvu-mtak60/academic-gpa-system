@@ -1,10 +1,12 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AcademicGPA.Application.Common.Exceptions;
 using AcademicGPA.Application.Features.AcademicYears.Commands.CreateAcademicYear;
 using AcademicGPA.Application.Features.AcademicYears.Commands.UpdateAcademicYear;
 using AcademicGPA.Application.Features.AcademicYears.Commands.DeleteAcademicYear;
+using AcademicGPA.Application.Features.AcademicYears.Commands.SetCurrent;
 using AcademicGPA.Domain.Entities;
 using AcademicGPA.Infrastructure.Persistence.Repositories;
 using FluentAssertions;
@@ -84,5 +86,24 @@ public class AcademicYearIntegrationTests : IntegrationTestBase
 
         // Assert
         await act.Should().ThrowAsync<ValidationException>();
+    }
+
+    [Fact]
+    public async Task FirstAcademicYear_ShouldBecomeCurrent_AndSetCurrentShouldSwitchIt()
+    {
+        var unitOfWork = new UnitOfWork(Context);
+        var createHandler = new CreateAcademicYearCommandHandler(Context, MockCurrentUserService.Object, unitOfWork);
+        var setCurrentHandler = new SetCurrentAcademicYearCommandHandler(Context, MockCurrentUserService.Object, unitOfWork);
+
+        var first = await createHandler.Handle(new CreateAcademicYearCommand("2024-2025", 2024, 2025), CancellationToken.None);
+        var second = await createHandler.Handle(new CreateAcademicYearCommand("2025-2026", 2025, 2026), CancellationToken.None);
+
+        first.IsCurrent.Should().BeTrue("a student without a current year gets the first one");
+        second.IsCurrent.Should().BeFalse();
+
+        await setCurrentHandler.Handle(new SetCurrentAcademicYearCommand(second.Id), CancellationToken.None);
+
+        var years = await Context.AcademicYears.AsNoTracking().ToListAsync();
+        years.Single(y => y.IsCurrent).Id.Should().Be(second.Id);
     }
 }

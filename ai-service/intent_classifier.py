@@ -1,63 +1,65 @@
 import re
 
+from text_utils import normalize
+
+
 class IntentClassifier:
+    # Patterns are matched against diacritic-free lowercase text (see text_utils.normalize),
+    # so each Vietnamese phrase is written without accents.
+
+    # Keywords relating to final exams, target course grades, scores required to get A/B
+    FINAL_EXAM = [
+        r"diem thi", r"cuoi ky", r"cuoi khoa", r"thi cuoi", r"thi duoc", r"thi bao nhieu",
+        r"thi may", r"final exam", r"score.*final", r"need on.*final", r"\bget an? [ab]\b",
+        r"dat diem [ab]\b", r"duoc diem [ab]\b", r"duoc [ab]\+? khong",
+    ]
+
+    # Target GPA, graduation honors, semester target requirements
+    GOAL = [
+        r"muc tieu", r"\btarget\b", r"dat (duoc )?gpa", r"gpa bao nhieu", r"tot nghiep loai",
+        r"bang (gioi|kha|xuat sac)", r"graduat\w* with", r"distinction", r"points do i need",
+        r"can bao nhieu diem de", r"\bgpa \d", r"\blen \d",
+    ]
+
+    # Analyze current GPA, semester review, study advice
+    ANALYSIS = [
+        r"phan tich", r"danh gia", r"loi khuyen", r"\badvice\b", r"hoc tap", r"co van",
+        r"tinh hinh", r"nhan xet", r"\bsemester\b", r"hoc ky", r"gpa cua (toi|minh|em)",
+        r"\bmy gpa\b", r"analy[sz]e", r"cai thien", r"\bimprove\b", r"mon (yeu|kem)",
+        r"ket qua",
+    ]
+
+    # General definitions of GPA, graduation requirements, calculation logic
+    ACADEMIC = [
+        r"la gi", r"what is", r"how is", r"cach tinh", r"tinh gpa", r"tinh diem",
+        r"how.*calculated", r"definition", r"dinh nghia", r"thang diem", r"grade scale",
+        r"\bcredits?\b", r"tin chi", r"quy dinh", r"quy che", r"xep loai",
+    ]
+
+    # Hello, how are you, who are you
+    GREETING = [
+        r"\bhello\b", r"\bhi\b", r"\bhey\b", r"\bchao\b", r"khoe khong", r"ban la ai",
+        r"who are you", r"how are you", r"nice to meet",
+    ]
+
     @staticmethod
-    def classify(message: str) -> str:
-        msg = message.lower().strip()
-        
-        # 1. Final Exam Prediction Indicators
-        # Keywords relating to final exams, target course grades, scores required to get A/B/excellence
-        final_exam_indicators = [
-            r"điểm thi", r"cuối kỳ", r"cuối khoá", r"thi cuối", r"thi được", r"thi bao nhiêu",
-            r"final exam", r"score.*final", r"need on.*final", r"score on.*final",
-            r"get an a", r"get a b", r"đạt điểm a", r"đạt điểm b", r"đạt điểm tối đa",
-            r"score.*excellence", r"score.*good", r"score.*excellent", r"thi được mấy",
-            r"được điểm a", r"được điểm b", r"được a không", r"can i still get an a"
-        ]
-        if any(re.search(pattern, msg) for pattern in final_exam_indicators):
+    def _matches(msg: str, patterns) -> bool:
+        return any(re.search(pattern, msg) for pattern in patterns)
+
+    @classmethod
+    def classify(cls, message: str) -> str:
+        msg = normalize(message)
+
+        if cls._matches(msg, cls.FINAL_EXAM):
             return "FinalExamPrediction"
-            
-        # 2. Goal Planning Indicators
-        # Target GPA, graduation honors/distinction, semester target requirements
-        goal_indicators = [
-            r"mục tiêu", r"target", r"đạt gpa", r"đạt được gpa", r"gpa bao nhiêu để",
-            r"graduat.*distinction", r"tốt nghiệp loại", r"bằng giỏi", r"bằng khá", r"xuất sắc",
-            r"tốt nghiệp xuất sắc", r"points do i need", r"gpa.*graduate", r"graduate with",
-            r"gpa target", r"how many points", r"cần bao nhiêu điểm để", r"cần bao nhiêu tín chỉ để",
-            r"đạt bằng giỏi", r"đạt bằng khá", r"đạt bằng xuất sắc", r"đạt gpa.*", r"gpa \d\.\d",
-            r"gpa \d+"
-        ]
-        if any(re.search(pattern, msg) for pattern in goal_indicators):
+        if cls._matches(msg, cls.GOAL):
             return "GoalPlanning"
-            
-        # 3. Personal GPA/Semester Analysis Indicators
-        # Analyze current GPA, semester review, study advice
-        analysis_indicators = [
-            r"phân tích", r"đánh giá", r"lời khuyên", r"advice", r"học tập", r"cố vấn",
-            r"tình hình", r"nhận xét", r"semester", r"học kỳ", r"gpa của tôi", r"my gpa",
-            r"my semester", r"analyze my", r"study advice", r"cải thiện gpa", r"improve gpa"
-        ]
-        if any(re.search(pattern, msg) for pattern in analysis_indicators):
+        if cls._matches(msg, cls.ANALYSIS):
             return "PersonalAnalysis"
-            
-        # 4. Academic Explanations/Questions Indicators
-        # General definitions of GPA, graduation requirements, calculation logic
-        academic_indicators = [
-            r"là gì", r"what is", r"how is", r"cách tính", r"tính gpa", r"tính điểm",
-            r"how.*calculated", r"definition", r"định nghĩa", r"thang điểm", r"grade scale",
-            r"credit", r"tín chỉ", r"gpa là gì", r"tính điểm trung bình"
-        ]
-        if any(re.search(pattern, msg) for pattern in academic_indicators):
+        if cls._matches(msg, cls.ACADEMIC):
             return "AcademicQuestion"
-            
-        # 5. General Chat / Greeting Indicators
-        # Hello, how are you, who are you, greetings
-        chat_indicators = [
-            r"hello", r"hi", r"chào", r"xin chào", r"khoẻ không", r"bạn là ai",
-            r"who are you", r"how are you", r"gặp bạn", r"nice to meet", r"chào bạn"
-        ]
-        if any(re.search(pattern, msg) for pattern in chat_indicators) or len(msg.split()) <= 2:
+        if cls._matches(msg, cls.GREETING) or len(msg.split()) <= 2:
             return "GeneralChat"
-            
-        # Default fallback
-        return "GeneralChat"
+
+        # Unrecognized questions get a personalised analysis rather than a canned greeting
+        return "PersonalAnalysis"

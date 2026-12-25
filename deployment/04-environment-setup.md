@@ -40,6 +40,10 @@ JWT_AUDIENCE=gpa-client-app
 # AI Advisors API Configuration
 # ==============================================================================
 AI_SERVICE_API_KEY=SharedApiGatewayCommunicationSecretKeyGoesHere!
+# Gemini key shared by the AI Advisor and the backend transcript image/PDF import
+# (without it the advisor falls back to the rule engine and image/PDF import is unavailable)
+GEMINI_API_KEY=YourGeminiApiKeyFromGoogleAiStudio
+GEMINI_MODEL=gemini-3.5-flash
 ```
 
 ---

@@ -10,7 +10,7 @@ namespace AcademicGPA.Application.Features.Statistics.Queries.GetGradeDistributi
 /// <summary>
 /// Query to retrieve total counts of earned letter grades.
 /// </summary>
-public record GetGradeDistributionQuery : IRequest<GradeDistributionDto>;
+public record GetGradeDistributionQuery(Guid? AcademicYearId = null) : IRequest<GradeDistributionDto>;
 
 public class GetGradeDistributionQueryHandler : IRequestHandler<GetGradeDistributionQuery, GradeDistributionDto>
 {
@@ -33,6 +33,6 @@ public class GetGradeDistributionQueryHandler : IRequestHandler<GetGradeDistribu
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
-        return await _statisticsService.GetGradeDistributionAsync(userId, cancellationToken);
+        return await _statisticsService.GetGradeDistributionAsync(userId, request.AcademicYearId, cancellationToken);
     }
 }

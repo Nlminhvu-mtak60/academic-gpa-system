@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using AcademicGPA.Application.Features.AiAdvisor;
 using AcademicGPA.Application.Features.AiAdvisor.DTOs;
@@ -6,6 +7,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AcademicGPA.API.Controllers;
 
@@ -69,6 +71,7 @@ public class AiAdvisorController : ControllerBase
     /// Sends a message to the AI Advisor and returns the advisor's response.
     /// </summary>
     [HttpPost("{id:guid}/messages")]
+    [EnableRateLimiting(RateLimitPolicies.AiProcessing)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -76,14 +79,58 @@ public class AiAdvisorController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SendMessage(Guid id, [FromBody] SendMessageRequest request)
     {
-        var result = await _mediator.Send(new SendMessageCommand(id, request.Message));
+        var result = await _mediator.Send(new SendMessageCommand(id, request.Message, null, request.AssistantName));
         return Ok(new
         {
             success = true,
             data = new
             {
                 reply = result.Content,
-                createdAt = result.CreatedAt
+                createdAt = result.CreatedAt,
+                mood = result.Mood
+            }
+        });
+    }
+
+    /// <summary>
+    /// Sends a message with up to 3 attached images/PDFs (multipart/form-data: message, files).
+    /// Files are forwarded to the AI and not stored; only their names are kept in the history.
+    /// </summary>
+    [HttpPost("{id:guid}/messages/with-attachments")]
+    [EnableRateLimiting(RateLimitPolicies.AiProcessing)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(ChatAttachmentRules.MaxFiles * ChatAttachmentRules.MaxFileBytes + 64 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> SendMessageWithAttachments(
+        Guid id, [FromForm] string? message, [FromForm] List<IFormFile> files, [FromForm] string? assistantName)
+    {
+        var attachments = new List<ChatAttachment>();
+        foreach (var file in files ?? new List<IFormFile>())
+        {
+            if (file.Length > ChatAttachmentRules.MaxFileBytes)
+            {
+                // Checked here as well so oversized files are never buffered in memory
+                return BadRequest(new { success = false, message = "Each file must be at most 5 MB." });
+            }
+
+            using var buffer = new System.IO.MemoryStream();
+            await file.CopyToAsync(buffer);
+            attachments.Add(new ChatAttachment(file.FileName, file.ContentType, buffer.ToArray()));
+        }
+
+        var result = await _mediator.Send(new SendMessageCommand(id, message ?? string.Empty, attachments, assistantName));
+        return Ok(new
+        {
+            success = true,
+            data = new
+            {
+                reply = result.Content,
+                createdAt = result.CreatedAt,
+                mood = result.Mood
             }
         });
     }

@@ -13,7 +13,10 @@ namespace AcademicGPA.Application.Features.Prediction.Queries.GetPredictionScena
 /// </summary>
 public record GetPredictionScenariosQuery(
     decimal AttendanceScore,
-    decimal ContinuousScore
+    decimal ContinuousScore,
+    int AttendanceWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultAttendance,
+    int ContinuousWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultContinuous,
+    int FinalWeight = AcademicGPA.Domain.ValueObjects.ScoreWeights.DefaultFinal
 ) : IRequest<List<ScenarioPredictionDto>>;
 
 /// <summary>
@@ -30,6 +33,11 @@ public class GetPredictionScenariosQueryValidator : AbstractValidator<GetPredict
         RuleFor(x => x.ContinuousScore)
             .InclusiveBetween(0.0m, 10.0m)
             .WithMessage("Continuous assessment score must be between 0.0 and 10.0.");
+
+        RuleFor(x => new AcademicGPA.Domain.ValueObjects.ScoreWeights(x.AttendanceWeight, x.ContinuousWeight, x.FinalWeight))
+            .Must(w => w.IsValid && w.Final > 0)
+            .WithName("weights")
+            .WithMessage("Weights must be between 0 and 100, add up to 100, and include a final exam weight.");
     }
 }
 
@@ -47,7 +55,10 @@ public class GetPredictionScenariosQueryHandler : IRequestHandler<GetPredictionS
 
     public Task<List<ScenarioPredictionDto>> Handle(GetPredictionScenariosQuery request, CancellationToken cancellationToken)
     {
-        var result = _predictionService.PredictAllScenarios(request.AttendanceScore, request.ContinuousScore);
+        var result = _predictionService.PredictAllScenarios(
+            request.AttendanceScore,
+            request.ContinuousScore,
+            new AcademicGPA.Domain.ValueObjects.ScoreWeights(request.AttendanceWeight, request.ContinuousWeight, request.FinalWeight));
         return Task.FromResult(result);
     }
 }

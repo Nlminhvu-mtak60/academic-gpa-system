@@ -1,5 +1,7 @@
 using System.Reflection;
 using AcademicGPA.Application.Common.Behaviors;
+using AcademicGPA.Application.Common.Interfaces;
+using AcademicGPA.Application.Features.Privacy;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +24,8 @@ public static class DependencyInjection
 
         // Register FluentValidation
         services.AddValidatorsFromAssembly(assembly);
+
+        services.AddScoped<IConsentService, ConsentService>();
 
         return services;
     }

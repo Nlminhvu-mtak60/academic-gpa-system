@@ -29,3 +29,18 @@ logs/
 
 # Local cache
 .gemini/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# User uploads (personal data, never commit)
+backend/src/AcademicGPA.API/wwwroot/uploads/
+
+# Local scratch scripts
+scratch/
+
+# Grade spreadsheets at the repo root (personal data, never commit)
+/*.xlsx

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../contexts/LanguageContext';
 import { statisticsApi, GpaTrendDto, GradeDistributionDto, CreditProgressDto, StrengthsWeaknessesDto } from '../api/statisticsApi';
+import { academicYearApi, AcademicYearDto } from '../api/academicYearApi';
+import { gpaApi, AcademicYearGpaDto } from '../api/gpaApi';
 import {
   TrendingUp,
   BarChart2,
@@ -15,8 +17,12 @@ import {
   AlertCircle,
   ThumbsUp,
   ThumbsDown,
-  Info
+  Info,
+  CalendarRange
 } from 'lucide-react';
+
+/** 'all' = whole program, otherwise an academic year id. */
+type StatsScope = 'all' | string;
 
 export const StatisticsPage: React.FC = () => {
   const { t, language } = useLanguage();
@@ -25,41 +31,65 @@ export const StatisticsPage: React.FC = () => {
   const [gradeDist, setGradeDist] = useState<GradeDistributionDto | null>(null);
   const [creditProgress, setCreditProgress] = useState<CreditProgressDto | null>(null);
   const [strengthsWeaknesses, setStrengthsWeaknesses] = useState<StrengthsWeaknessesDto | null>(null);
-  
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  
+
+  const [years, setYears] = useState<AcademicYearDto[]>([]);
+  const [scope, setScope] = useState<StatsScope | null>(null);
+  const [yearGpa, setYearGpa] = useState<AcademicYearGpaDto | null>(null);
+
   const [hoveredSemesterIdx, setHoveredSemesterIdx] = useState<number | null>(null);
   const [hoveredYearIdx, setHoveredYearIdx] = useState<number | null>(null);
 
-  const fetchStats = async () => {
+  // Years for the scope selector; the current academic year is selected by default
+  useEffect(() => {
+    academicYearApi.getAcademicYears()
+      .then((res) => {
+        const list: AcademicYearDto[] = res.success ? [...(res.data || [])].sort((a, b) => a.startYear - b.startYear) : [];
+        setYears(list);
+        setScope(list.find((y) => y.isCurrent)?.id ?? 'all');
+      })
+      .catch(() => setScope('all'));
+  }, []);
+
+  const fetchStats = async (selected: StatsScope) => {
+    const yearId = selected === 'all' ? undefined : selected;
     try {
       setLoading(true);
       setError(null);
 
-      const [trendRes, distRes, creditRes, swRes] = await Promise.all([
-        statisticsApi.getGpaTrend(),
-        statisticsApi.getGradeDistribution(),
-        statisticsApi.getCreditProgress(),
-        statisticsApi.getStrengthsWeaknesses()
+      const [trendRes, distRes, creditRes, swRes, yearGpaRes] = await Promise.all([
+        statisticsApi.getGpaTrend(yearId),
+        statisticsApi.getGradeDistribution(yearId),
+        statisticsApi.getCreditProgress(yearId),
+        statisticsApi.getStrengthsWeaknesses(yearId),
+        yearId ? gpaApi.getAcademicYearGpa(yearId) : Promise.resolve(null)
       ]);
 
-      if (trendRes.success) setTrendData(trendRes.data || []);
-      if (distRes.success) setGradeDist(distRes.data);
-      if (creditRes.success) setCreditProgress(creditRes.data);
-      if (swRes.success) setStrengthsWeaknesses(swRes.data);
-      
+      setTrendData(trendRes.success ? trendRes.data || [] : []);
+      setGradeDist(distRes.success ? distRes.data : null);
+      setCreditProgress(creditRes.success ? creditRes.data : null);
+      setStrengthsWeaknesses(swRes.success ? swRes.data : null);
+      setYearGpa(yearGpaRes?.success ? yearGpaRes.data : null);
+
     } catch (err: any) {
       console.error(err);
-      setError('An error occurred while loading performance statistics.');
+      setError(language === 'vi' ? 'Không tải được số liệu thống kê.' : 'An error occurred while loading performance statistics.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    if (scope !== null) {
+      setHoveredSemesterIdx(null);
+      setHoveredYearIdx(null);
+      fetchStats(scope);
+    }
+  }, [scope]);
+
+  const selectedYear = scope && scope !== 'all' ? years.find((y) => y.id === scope) ?? null : null;
 
   if (loading) {
     return (
@@ -76,7 +106,7 @@ export const StatisticsPage: React.FC = () => {
         <h3 className="font-extrabold text-lg">Failed to load Statistics</h3>
         <p className="mt-1 text-sm">{error}</p>
         <button
-          onClick={fetchStats}
+          onClick={() => fetchStats(scope ?? 'all')}
           className="mt-4 px-5 py-2.5 rounded-xl font-bold bg-red-600 hover:bg-red-700 text-white transition-colors"
         >
           Try Again
@@ -85,25 +115,13 @@ export const StatisticsPage: React.FC = () => {
     );
   }
 
-  const hasTrendData = trendData.length > 0;
-  
-  // Calculate Year Aggregates for Academic Year Chart
-  const yearDataMap: Record<string, { sum10: number; sum4: number; count: number }> = {};
-  trendData.forEach(d => {
-    if (d.gpa10 !== null) {
-      if (!yearDataMap[d.yearName]) {
-        yearDataMap[d.yearName] = { sum10: 0, sum4: 0, count: 0 };
-      }
-      yearDataMap[d.yearName].sum10 += d.gpa10;
-      yearDataMap[d.yearName].sum4 += d.gpa4 || 0;
-      yearDataMap[d.yearName].count += 1;
-    }
-  });
-  const yearTrend = Object.entries(yearDataMap).map(([yearName, stats]) => ({
-    yearName,
-    gpa10: stats.sum10 / stats.count,
-    gpa4: stats.sum4 / stats.count
-  }));
+  // A selected year always shows its summary card, even without semester details (imported years)
+  const hasTrendData = trendData.length > 0 || selectedYear !== null;
+
+  // Academic Year chart: credit-weighted year GPA (same numbers as the Academic Years page), years with results only
+  const yearTrend = years
+    .filter(y => y.completedCredits > 0 || (y.yearGpa10 ?? 0) > 0)
+    .map(y => ({ yearName: y.yearName, gpa10: y.yearGpa10, gpa4: y.yearGpa4 }));
 
   // Calculations for Grade distribution percent
   const gradesList = [
@@ -126,7 +144,7 @@ export const StatisticsPage: React.FC = () => {
   const paddingRight = 20;
   const paddingTop = 20;
   const paddingBottom = 40;
-  
+
   const chartWidth = svgWidth - paddingLeft - paddingRight;
   const chartHeight = svgHeight - paddingTop - paddingBottom;
 
@@ -167,7 +185,7 @@ export const StatisticsPage: React.FC = () => {
       .filter(p => p !== null);
 
     if (points.length === 0) return '';
-    
+
     const firstX = getXCoord(0, data.length);
     const lastX = getXCoord(data.length - 1, data.length);
     const baselineY = paddingTop + chartHeight;
@@ -180,14 +198,14 @@ export const StatisticsPage: React.FC = () => {
   const failedCount = creditProgress?.failedCredits || 0;
   const totalCompletedAttempted = passedCount + failedCount;
   const passRate = totalCompletedAttempted > 0 ? (passedCount / totalCompletedAttempted) * 100 : 0;
-  
+
   const circleRadius = 40;
   const circleCircumference = 2 * Math.PI * circleRadius; // ~251.3
   const strokeDashoffset = circleCircumference - (passRate / 100) * circleCircumference;
 
   return (
     <div className="mx-auto max-w-6xl space-y-8 animate-in fade-in duration-500">
-      
+
       {/* Page Header */}
       <div className="flex justify-between items-center border-b border-gray-200 dark:border-gray-800 pb-4">
         <div>
@@ -199,19 +217,37 @@ export const StatisticsPage: React.FC = () => {
             Visual reports of your GPA trends, grade distribution, credit completions, and course strengths.
           </p>
         </div>
-        <Link
-          to="/dashboard"
-          className="text-sm font-semibold text-brand-650 hover:text-brand-700 dark:text-brand-400 flex items-center gap-1 bg-brand-50/50 dark:bg-brand-950/20 px-4 py-2 rounded-xl transition-all"
-        >
-          <span>Back to Dashboard</span>
-          <ChevronRight className="h-4 w-4" />
-        </Link>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <label className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
+            <CalendarRange className="h-4 w-4 text-brand-500" />
+            <span className="whitespace-nowrap">{language === 'vi' ? 'Phạm vi' : 'Scope'}</span>
+            <select
+              value={scope ?? 'all'}
+              onChange={(e) => setScope(e.target.value)}
+              className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm font-semibold text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-brand-500 outline-none"
+            >
+              <option value="all">{language === 'vi' ? 'Toàn khoá' : 'Whole program'}</option>
+              {years.map((y) => (
+                <option key={y.id} value={y.id}>
+                  {y.yearName}{y.isCurrent ? (language === 'vi' ? ' (hiện tại)' : ' (current)') : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Link
+            to="/dashboard"
+            className="text-sm font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 flex items-center justify-center gap-1 bg-brand-50/50 dark:bg-brand-950/20 px-4 py-2 rounded-xl transition-all"
+          >
+            <span>Back to Dashboard</span>
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
 
       {!hasTrendData ? (
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-12 text-center shadow-sm">
           <Info className="h-12 w-12 text-gray-400 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-gray-850 dark:text-white">No Statistics Generated</h3>
+          <h3 className="text-lg font-bold text-gray-800 dark:text-white">No Statistics Generated</h3>
           <p className="text-sm text-gray-500 mt-1 max-w-sm mx-auto">
             Please input course grades and semesters to see statistics charts and trends.
           </p>
@@ -220,7 +256,7 @@ export const StatisticsPage: React.FC = () => {
         <>
           {/* Main Visualizations Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            
+
             {/* Semester GPA Trend Chart */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm space-y-4">
               <div>
@@ -228,7 +264,13 @@ export const StatisticsPage: React.FC = () => {
                   <TrendingUp className="h-5 w-5 text-brand-500" />
                   GPA Trend by Semester
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">Dual plot comparing individual semesters against rolling cumulative average.</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {selectedYear
+                    ? (language === 'vi'
+                        ? `Các học kỳ của năm ${selectedYear.yearName}; đường tích luỹ vẫn tính cả các năm trước.`
+                        : `Semesters of ${selectedYear.yearName}; the cumulative line still includes earlier years.`)
+                    : 'Dual plot comparing individual semesters against rolling cumulative average.'}
+                </p>
               </div>
 
               {/* Custom SVG Line Chart */}
@@ -291,7 +333,7 @@ export const StatisticsPage: React.FC = () => {
                     const cx = getXCoord(idx, trendData.length);
                     const cy10 = getYCoord(d.gpa10);
                     const cyCum = getYCoord(d.cumulativeGpa10);
-                    
+
                     return (
                       <g key={d.semesterId}>
                         {/* Semester GPA Circle */}
@@ -332,7 +374,7 @@ export const StatisticsPage: React.FC = () => {
                   {trendData.map((d, idx) => {
                     const cx = getXCoord(idx, trendData.length);
                     const label = d.semesterName.length > 8 ? `${d.semesterName.substring(0, 5)}...` : d.semesterName;
-                    
+
                     return (
                       <text
                         key={d.semesterId}
@@ -380,14 +422,53 @@ export const StatisticsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Academic Year GPA Trend Chart */}
+            {/* Academic Year GPA Trend Chart (whole program) or summary of the selected year */}
+            {selectedYear ? (
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm space-y-4">
+              <div>
+                <h3 className="text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                  <Award className="h-5 w-5 text-indigo-500" />
+                  {language === 'vi' ? `Tổng kết năm ${selectedYear.yearName}` : `${selectedYear.yearName} summary`}
+                </h3>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {selectedYear.isImported
+                    ? (language === 'vi' ? 'Năm học nhập lịch sử: chỉ có GPA và số tín chỉ tổng, không có điểm từng môn.' : 'Imported year: only overall GPA and credits, no per-course grades.')
+                    : (language === 'vi' ? 'GPA năm học tính theo trọng số tín chỉ.' : 'Credit-weighted GPA of the year.')}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-indigo-50/60 dark:bg-indigo-950/20 p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/40">
+                  <span className="text-[10px] text-indigo-500 font-bold uppercase block">GPA (10)</span>
+                  <strong className="text-3xl font-black text-indigo-700 dark:text-indigo-300 block mt-1">
+                    {yearGpa?.gpa10 != null ? yearGpa.gpa10.toFixed(2) : '—'}
+                  </strong>
+                </div>
+                <div className="bg-indigo-50/60 dark:bg-indigo-950/20 p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/40">
+                  <span className="text-[10px] text-indigo-500 font-bold uppercase block">GPA (4)</span>
+                  <strong className="text-3xl font-black text-indigo-700 dark:text-indigo-300 block mt-1">
+                    {yearGpa?.gpa4 != null ? yearGpa.gpa4.toFixed(2) : '—'}
+                  </strong>
+                </div>
+                <div className="bg-gray-50 dark:bg-gray-950 p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80">
+                  <span className="text-[10px] text-green-500 font-bold uppercase block">{language === 'vi' ? 'Tín chỉ đạt' : 'Credits passed'}</span>
+                  <strong className="text-xl font-black text-gray-800 dark:text-white mt-0.5 block">{yearGpa?.passedCredits ?? 0}</strong>
+                </div>
+                <div className="bg-gray-50 dark:bg-gray-950 p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80">
+                  <span className="text-[10px] text-gray-400 font-bold uppercase block">{language === 'vi' ? 'Tổng tín chỉ đăng ký' : 'Credits taken'}</span>
+                  <strong className="text-xl font-black text-gray-800 dark:text-white mt-0.5 block">{yearGpa?.totalCredits ?? 0}</strong>
+                </div>
+              </div>
+            </div>
+            ) : (
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm space-y-4">
               <div>
                 <h3 className="text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
                   <TrendingUp className="h-5 w-5 text-indigo-500" />
                   GPA Trend by Academic Year
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">Historical average performance calculated across years.</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {language === 'vi' ? 'GPA từng năm học (theo trọng số tín chỉ).' : 'Credit-weighted GPA of each academic year.'}
+                </p>
               </div>
 
               {/* Custom SVG Line Chart */}
@@ -433,7 +514,7 @@ export const StatisticsPage: React.FC = () => {
                       {yearTrend.map((d, idx) => {
                         const cx = getXCoord(idx, yearTrend.length);
                         const cy = getYCoord(d.gpa10);
-                        
+
                         return (
                           <circle
                             key={d.yearName}
@@ -460,7 +541,7 @@ export const StatisticsPage: React.FC = () => {
                       {/* X Axis Labels */}
                       {yearTrend.map((d, idx) => {
                         const cx = getXCoord(idx, yearTrend.length);
-                        
+
                         return (
                           <text
                             key={d.yearName}
@@ -489,11 +570,11 @@ export const StatisticsPage: React.FC = () => {
                           Academic Year: {yearTrend[hoveredYearIdx].yearName}
                         </p>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-gray-500 dark:text-gray-400">
-                          <span>Average GPA (10-scale):</span>
+                          <span>GPA (10-scale):</span>
                           <strong className="text-indigo-600 dark:text-indigo-400 text-right font-bold">
                             {yearTrend[hoveredYearIdx].gpa10.toFixed(2)}
                           </strong>
-                          <span>Average GPA (4-scale):</span>
+                          <span>GPA (4-scale):</span>
                           <strong className="text-indigo-600 dark:text-indigo-400 text-right font-bold">
                             {yearTrend[hoveredYearIdx].gpa4.toFixed(2)}
                           </strong>
@@ -504,6 +585,7 @@ export const StatisticsPage: React.FC = () => {
                 )}
               </div>
             </div>
+            )}
 
             {/* Credit Distribution Stack & Circular Progress */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm space-y-6">
@@ -512,7 +594,13 @@ export const StatisticsPage: React.FC = () => {
                   <PieChart className="h-5 w-5 text-emerald-500" />
                   Credit Progress & Pass/Fail Ratio
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">Proportions of passed vs failed credit courses completed.</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {selectedYear && creditProgress
+                    ? (language === 'vi'
+                        ? `Tín chỉ trong năm ${selectedYear.yearName}. Toàn khoá: ${creditProgress.cumulativeCompletedCredits}/${creditProgress.totalRequiredCredits} tín chỉ.`
+                        : `Credits in ${selectedYear.yearName}. Whole program: ${creditProgress.cumulativeCompletedCredits}/${creditProgress.totalRequiredCredits} credits.`)
+                    : 'Proportions of passed vs failed credit courses completed.'}
+                </p>
               </div>
 
               {creditProgress && (
@@ -563,7 +651,9 @@ export const StatisticsPage: React.FC = () => {
                       <strong className="text-xl font-black text-gray-800 dark:text-white mt-0.5 block">{creditProgress.inProgressCredits}</strong>
                     </div>
                     <div className="bg-gray-50 dark:bg-gray-950 p-3.5 rounded-2xl border border-gray-100 dark:border-gray-800/80">
-                      <span className="text-[10px] text-gray-400 font-bold uppercase block">Remaining</span>
+                      <span className="text-[10px] text-gray-400 font-bold uppercase block">
+                        {selectedYear ? (language === 'vi' ? 'Còn lại (toàn khoá)' : 'Remaining (program)') : 'Remaining'}
+                      </span>
                       <strong className="text-xl font-black text-gray-800 dark:text-white mt-0.5 block">{creditProgress.remainingCredits}</strong>
                     </div>
                   </div>
@@ -578,20 +668,24 @@ export const StatisticsPage: React.FC = () => {
                   <BarChart2 className="h-5 w-5 text-amber-500" />
                   Grade Distribution Overview
                 </h3>
-                <p className="text-xs text-gray-400 mt-0.5">Earned letter grades count statistics (Cumulative best attempts).</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {selectedYear
+                    ? (language === 'vi' ? `Điểm chữ của các môn trong năm ${selectedYear.yearName}.` : `Letter grades of courses in ${selectedYear.yearName}.`)
+                    : 'Earned letter grades count statistics (Cumulative best attempts).'}
+                </p>
               </div>
 
               <div className="space-y-3.5">
                 {gradesList.map(g => {
                   const pct = totalGrades > 0 ? (g.count / totalGrades) * 100 : 0;
-                  
+
                   return (
                     <div key={g.label} className="flex items-center gap-4">
                       <span className="w-8 text-xs font-bold text-gray-500 dark:text-gray-400">{g.label}</span>
                       <div className="flex-1 bg-gray-100 dark:bg-gray-800 h-3 rounded-full overflow-hidden">
-                        <div 
-                          className="bg-brand-500 dark:bg-brand-650 h-full rounded-full transition-all duration-500" 
-                          style={{ width: `${pct}%` }} 
+                        <div
+                          className="bg-brand-500 dark:bg-brand-600 h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%` }}
                         />
                       </div>
                       <span className="w-6 text-xs font-extrabold text-gray-800 dark:text-gray-200 text-right">{g.count}</span>
@@ -605,7 +699,7 @@ export const StatisticsPage: React.FC = () => {
 
           {/* Strengths & Weaknesses Split lists */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            
+
             {/* Strengths Courses */}
             <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-3">
@@ -622,12 +716,12 @@ export const StatisticsPage: React.FC = () => {
               ) : (
                 <div className="space-y-3">
                   {strengthsWeaknesses?.strongestCourses.map(c => (
-                    <div 
-                      key={c.courseCode} 
+                    <div
+                      key={c.courseCode}
                       className="flex items-center justify-between p-3 rounded-2xl border border-green-100 dark:border-green-950/40 bg-green-50/10 dark:bg-green-950/5 hover:scale-[1.01] transition-transform"
                     >
                       <div className="min-w-0">
-                        <span className="text-[10px] font-bold text-green-600 dark:text-green-450 tracking-wider uppercase block">{c.courseCode}</span>
+                        <span className="text-[10px] font-bold text-green-600 dark:text-green-400 tracking-wider uppercase block">{c.courseCode}</span>
                         <span className="text-sm font-bold text-gray-900 dark:text-white block truncate" title={c.courseName}>
                           {c.courseName}
                         </span>
@@ -660,12 +754,12 @@ export const StatisticsPage: React.FC = () => {
               ) : (
                 <div className="space-y-3">
                   {strengthsWeaknesses?.weakestCourses.map(c => (
-                    <div 
-                      key={c.courseCode} 
+                    <div
+                      key={c.courseCode}
                       className="flex items-center justify-between p-3 rounded-2xl border border-red-100 dark:border-red-950/40 bg-red-50/10 dark:bg-red-950/5 hover:scale-[1.01] transition-transform"
                     >
                       <div className="min-w-0">
-                        <span className="text-[10px] font-bold text-red-600 dark:text-red-450 tracking-wider uppercase block">{c.courseCode}</span>
+                        <span className="text-[10px] font-bold text-red-600 dark:text-red-400 tracking-wider uppercase block">{c.courseCode}</span>
                         <span className="text-sm font-bold text-gray-900 dark:text-white block truncate" title={c.courseName}>
                           {c.courseName}
                         </span>

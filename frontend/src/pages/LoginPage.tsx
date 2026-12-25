@@ -197,7 +197,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {!googleClientId ? (
-          <div className="w-full text-center py-2.5 px-3 border border-gray-250 dark:border-gray-700 rounded-lg text-sm text-gray-500 bg-gray-50 dark:bg-gray-800/40 select-none">
+          <div className="w-full text-center py-2.5 px-3 border border-gray-200 dark:border-gray-700 rounded-lg text-sm text-gray-500 bg-gray-50 dark:bg-gray-800/40 select-none">
             Google Sign-In is not configured.
           </div>
         ) : (

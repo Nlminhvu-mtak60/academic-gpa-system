@@ -25,7 +25,7 @@ jobs:
         run: dotnet build backend/AcademicGPA.slnx --no-restore -c Release
 
       - name: Run Unit & Integration Tests
-        run: dotnet test backend/AcademicGPA.slnx --no-build --verbosity normal
+        run: dotnet test backend/AcademicGPA.slnx --no-build -c Release --verbosity normal
 
   frontend-lint-build:
     runs-on: ubuntu-latest
@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-node@v4
         with:
           node-version: '20'
 

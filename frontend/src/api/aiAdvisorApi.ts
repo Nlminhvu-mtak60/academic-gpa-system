@@ -7,10 +7,14 @@ export interface ConversationDto {
   updatedAt: string;
 }
 
+/** Emotion the advisor attaches to a reply; drives the owl companion's animation. */
+export type AdvisorMood = 'happy' | 'proud' | 'concerned' | 'encouraging' | 'thinking' | 'neutral';
+
 export interface ConversationMessageDto {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  mood?: AdvisorMood | null;
 }
 
 export interface PaginationDto {
@@ -31,8 +35,14 @@ export interface SendMessageResponse {
   data: {
     reply: string;
     createdAt: string;
+    mood?: AdvisorMood | null;
   };
 }
+
+/** Attachment limits, mirrored from the backend (ChatAttachmentRules). */
+export const CHAT_ATTACHMENT_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+export const CHAT_ATTACHMENT_MAX_FILES = 3;
+export const CHAT_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 
 export const aiAdvisorApi = {
   getConversations: async (page = 1, pageSize = 20): Promise<ConversationListResponse> => {
@@ -56,8 +66,18 @@ export const aiAdvisorApi = {
     return response.data;
   },
 
-  sendMessage: async (id: string, message: string): Promise<SendMessageResponse> => {
-    const response = await axiosInstance.post(`/v1/ai/conversations/${id}/messages`, { message });
+  sendMessage: async (id: string, message: string, files: File[] = [], assistantName?: string): Promise<SendMessageResponse> => {
+    if (files.length === 0) {
+      const response = await axiosInstance.post(`/v1/ai/conversations/${id}/messages`, { message, assistantName });
+      return response.data;
+    }
+    const form = new FormData();
+    form.append('message', message);
+    if (assistantName) form.append('assistantName', assistantName);
+    files.forEach(f => form.append('files', f));
+    const response = await axiosInstance.post(`/v1/ai/conversations/${id}/messages/with-attachments`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
     return response.data;
   },
 };

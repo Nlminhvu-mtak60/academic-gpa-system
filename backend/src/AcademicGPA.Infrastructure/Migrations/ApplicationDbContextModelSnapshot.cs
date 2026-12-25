@@ -247,6 +247,20 @@ namespace AcademicGPA.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(3);
 
+                    b.Property<int>("AttendanceWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ContinuousWeight")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("ExcludeFromGpa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<int>("FinalWeight")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -854,6 +868,9 @@ namespace AcademicGPA.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("OnboardingCompletedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("LastName")

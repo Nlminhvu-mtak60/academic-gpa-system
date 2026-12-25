@@ -11,7 +11,7 @@ namespace AcademicGPA.Application.Features.Statistics.Queries.GetGpaTrend;
 /// <summary>
 /// Query to retrieve GPA metrics organized chronologically by semester.
 /// </summary>
-public record GetGpaTrendQuery : IRequest<IReadOnlyList<GpaTrendDto>>;
+public record GetGpaTrendQuery(Guid? AcademicYearId = null) : IRequest<IReadOnlyList<GpaTrendDto>>;
 
 public class GetGpaTrendQueryHandler : IRequestHandler<GetGpaTrendQuery, IReadOnlyList<GpaTrendDto>>
 {
@@ -34,6 +34,6 @@ public class GetGpaTrendQueryHandler : IRequestHandler<GetGpaTrendQuery, IReadOn
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
-        return await _statisticsService.GetGpaTrendAsync(userId, cancellationToken);
+        return await _statisticsService.GetGpaTrendAsync(userId, request.AcademicYearId, cancellationToken);
     }
 }

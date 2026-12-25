@@ -1,0 +1,6 @@
+node_modules/
+dist/
+
+# .env stays: it only holds VITE_* values, which are public and needed at build time
+.env.local
+.env.*.local

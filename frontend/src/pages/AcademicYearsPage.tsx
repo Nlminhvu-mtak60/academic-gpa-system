@@ -215,9 +215,10 @@ export const AcademicYearsPage: React.FC = () => {
       if (res.success) {
         fetchAcademicYears();
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError('Failed to update active current academic year.');
+      const apiMsg = err.response?.data?.errors?.error?.[0] || err.response?.data?.message;
+      setError(apiMsg || 'Không thể đặt năm học hiện tại. Vui lòng thử lại.');
     }
   };
 
@@ -456,7 +457,7 @@ export const AcademicYearsPage: React.FC = () => {
             {/* Dialog Content/Form */}
             <form onSubmit={handleSave} className="p-6 space-y-4">
               {formErrors.api && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-150 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
+                <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/40 rounded-lg text-xs text-red-600 dark:text-red-400">
                   {formErrors.api}
                 </div>
               )}

@@ -232,7 +232,7 @@ public class GoalPlannerService : IGoalPlannerService
             {
                 // Create a virtual copy with simulated scores
                 var simulatedScore = _gpaCalculator.CalculateCourseScore(
-                    simInput.AttendanceScore, simInput.ContinuousScore, simInput.FinalExamScore);
+                    simInput.AttendanceScore, simInput.ContinuousScore, simInput.FinalExamScore, course.Weights);
 
                 var virtualCourse = new Course
                 {
@@ -243,6 +243,10 @@ public class GoalPlannerService : IGoalPlannerService
                     Credits = course.Credits,
                     IsRetake = course.IsRetake,
                     OriginalCourseId = course.OriginalCourseId,
+                    ExcludeFromGpa = course.ExcludeFromGpa,
+                    AttendanceWeight = course.AttendanceWeight,
+                    ContinuousWeight = course.ContinuousWeight,
+                    FinalWeight = course.FinalWeight,
                     CreatedAt = course.CreatedAt,
                     Score = new Score
                     {
@@ -263,7 +267,7 @@ public class GoalPlannerService : IGoalPlannerService
 
         // Calculate simulated GPAs using best-attempt logic
         var bestAttempts = _gpaCalculator.FilterBestAttempts(simulatedCourseList).ToList();
-        var gradedBest = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var gradedBest = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
         var simulatedCumulativeGpa10 = _gpaCalculator.CalculateGpa10(gradedBest);
 
         // Calculate simulated semester GPA (courses in the current semester)
@@ -274,7 +278,7 @@ public class GoalPlannerService : IGoalPlannerService
         if (currentSemester != null)
         {
             var semesterCourses = simulatedCourseList
-                .Where(c => c.SemesterId == currentSemester.Id && c.Score != null && c.Score.CourseScore.HasValue)
+                .Where(c => c.SemesterId == currentSemester.Id && c.CountsTowardGpa)
                 .ToList();
             simulatedSemesterGpa10 = _gpaCalculator.CalculateGpa10(semesterCourses);
         }
@@ -330,7 +334,7 @@ public class GoalPlannerService : IGoalPlannerService
             .ToList();
 
         var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var gradedBest = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var gradedBest = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
         return _gpaCalculator.CalculateGpa10(gradedBest);
     }
 
@@ -355,7 +359,7 @@ public class GoalPlannerService : IGoalPlannerService
         int completedCredits = 0;
 
         var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var gradedBestAttempts = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var gradedBestAttempts = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
         
         foreach (var c in gradedBestAttempts)
         {

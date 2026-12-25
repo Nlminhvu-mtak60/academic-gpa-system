@@ -61,23 +61,16 @@ public class GetAcademicYearGpaQueryHandler : IRequestHandler<GetAcademicYearGpa
             throw new NotFoundException("AcademicYear", request.AcademicYearId);
         }
 
-        var allCourses = year.Semesters.SelectMany(s => s.Courses).ToList();
-        var gradedCourses = allCourses.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
-
-        var gpa10 = _gpaCalculator.CalculateGpa10(gradedCourses);
-        var gpa4 = _gpaCalculator.CalculateGpa4(gradedCourses);
-
-        int totalCredits = allCourses.Sum(c => c.Credits);
-        int passedCredits = allCourses.Where(c => c.Score != null && c.Score.IsPass == true).Sum(c => c.Credits);
-        int failedCredits = allCourses.Where(c => c.Score != null && c.Score.IsPass == false).Sum(c => c.Credits);
+        // Includes the year's imported totals or its imported semesters
+        var aggregate = _gpaCalculator.CalculateAggregate(new[] { year });
 
         return new AcademicYearGpaDto(
             year.Id,
-            gpa10,
-            gpa4,
-            totalCredits,
-            passedCredits,
-            failedCredits
+            aggregate.Gpa10,
+            aggregate.Gpa4,
+            aggregate.TotalCredits,
+            aggregate.PassedCredits,
+            aggregate.FailedCredits
         );
     }
 }

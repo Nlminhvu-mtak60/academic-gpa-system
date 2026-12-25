@@ -52,35 +52,26 @@ public class SetCurrentAcademicYearCommandHandler : IRequestHandler<SetCurrentAc
             throw new NotFoundException("AcademicYear", request.Id);
         }
 
-        // 4. Update current active status inside a transaction
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            var academicYears = await _unitOfWork.AcademicYears.GetByStudentProfileIdAsync(profile.Id, cancellationToken);
+        // 4. Update current active status. A single SaveChanges is already atomic; an explicit transaction
+        //    is not allowed with the retrying execution strategy (EnableRetryOnFailure).
+        var academicYears = await _unitOfWork.AcademicYears.GetByStudentProfileIdAsync(profile.Id, cancellationToken);
 
-            foreach (var ay in academicYears)
+        foreach (var ay in academicYears)
+        {
+            if (ay.Id == targetYear.Id)
             {
-                if (ay.Id == targetYear.Id)
-                {
-                    ay.IsCurrent = true;
-                    ay.Status = "Current";
-                }
-                else
-                {
-                    ay.IsCurrent = false;
-                    ay.Status = "Completed";
-                }
-                _unitOfWork.AcademicYears.Update(ay);
+                ay.IsCurrent = true;
+                ay.Status = "Current";
             }
+            else
+            {
+                ay.IsCurrent = false;
+                ay.Status = "Completed";
+            }
+            _unitOfWork.AcademicYears.Update(ay);
+        }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _unitOfWork.CommitTransactionAsync(cancellationToken);
-        }
-        catch (Exception)
-        {
-            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
-            throw;
-        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Unit.Value;
     }

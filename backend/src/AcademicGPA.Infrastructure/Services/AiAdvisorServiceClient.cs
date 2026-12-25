@@ -22,10 +22,11 @@ public class AiAdvisorServiceClient : IAiAdvisorServiceClient
     }
 
     public async Task<AiServiceResponseDto> GetChatResponseAsync(
-        string message, 
-        string language, 
-        AiServiceAcademicContextDto context, 
-        IEnumerable<AiServiceChatMessageDto> history, 
+        string message,
+        string language,
+        AiServiceAcademicContextDto context,
+        IEnumerable<AiServiceChatMessageDto> history,
+        AiChatOptions options,
         CancellationToken cancellationToken)
     {
         try
@@ -35,7 +36,9 @@ public class AiAdvisorServiceClient : IAiAdvisorServiceClient
                 message,
                 preferredLanguage = language,
                 academicContext = context,
-                chatHistory = history
+                chatHistory = history,
+                attachments = options.Attachments,
+                assistantName = options.AssistantName
             };
 
             var response = await _httpClient.PostAsJsonAsync("/ai/advisor/chat", requestBody, cancellationToken);
@@ -57,9 +60,9 @@ public class AiAdvisorServiceClient : IAiAdvisorServiceClient
     }
 
     public async Task<AiPredictResponseDto> GetPredictResponseAsync(
-        decimal attendanceScore, 
-        decimal continuousScore, 
-        string targetGrade, 
+        decimal attendanceScore,
+        decimal continuousScore,
+        string targetGrade,
         CancellationToken cancellationToken)
     {
         try

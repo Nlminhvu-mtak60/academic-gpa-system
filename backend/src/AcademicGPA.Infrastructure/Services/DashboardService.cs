@@ -80,7 +80,7 @@ public class DashboardService : IDashboardService
 
         // Add detailed courses contribution
         var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var gradedBestAttempts = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var gradedBestAttempts = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
         
         foreach (var c in gradedBestAttempts)
         {
@@ -147,7 +147,7 @@ public class DashboardService : IDashboardService
             else
             {
                 var gradedSemesterCourses = currentSemester.Courses
-                    .Where(c => !c.IsDeleted && c.Score != null && c.Score.CourseScore.HasValue)
+                    .Where(c => !c.IsDeleted && c.CountsTowardGpa)
                     .ToList();
                 currentSemesterGpa10 = _gpaCalculator.CalculateGpa10(gradedSemesterCourses);
                 currentSemesterGpa4 = _gpaCalculator.CalculateGpa4(gradedSemesterCourses);
@@ -181,7 +181,7 @@ public class DashboardService : IDashboardService
                     else
                     {
                         var gradedSemCourses = sem.Courses
-                            .Where(c => !c.IsDeleted && c.Score != null && c.Score.CourseScore.HasValue)
+                            .Where(c => !c.IsDeleted && c.CountsTowardGpa)
                             .ToList();
                         foreach (var c in gradedSemCourses)
                         {

@@ -26,9 +26,9 @@ public class StatisticsController : ControllerBase
     /// Retrieves GPA metrics organized chronologically by semester.
     /// </summary>
     [HttpGet("gpa-trend")]
-    public async Task<IActionResult> GetGpaTrend()
+    public async Task<IActionResult> GetGpaTrend([FromQuery] Guid? academicYearId)
     {
-        var query = new GetGpaTrendQuery();
+        var query = new GetGpaTrendQuery(academicYearId);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, result));
     }
@@ -37,9 +37,9 @@ public class StatisticsController : ControllerBase
     /// Retrieves the total count of earned letter grades.
     /// </summary>
     [HttpGet("grade-distribution")]
-    public async Task<IActionResult> GetGradeDistribution()
+    public async Task<IActionResult> GetGradeDistribution([FromQuery] Guid? academicYearId)
     {
-        var query = new GetGradeDistributionQuery();
+        var query = new GetGradeDistributionQuery(academicYearId);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, result));
     }
@@ -48,9 +48,9 @@ public class StatisticsController : ControllerBase
     /// Retrieves credit completion progress data.
     /// </summary>
     [HttpGet("credit-progress")]
-    public async Task<IActionResult> GetCreditProgress()
+    public async Task<IActionResult> GetCreditProgress([FromQuery] Guid? academicYearId)
     {
-        var query = new GetCreditProgressQuery();
+        var query = new GetCreditProgressQuery(academicYearId);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, result));
     }
@@ -59,9 +59,9 @@ public class StatisticsController : ControllerBase
     /// Analyzes historical performance to identify the student's strongest and weakest courses.
     /// </summary>
     [HttpGet("strengths-weaknesses")]
-    public async Task<IActionResult> GetStrengthsWeaknesses()
+    public async Task<IActionResult> GetStrengthsWeaknesses([FromQuery] Guid? academicYearId)
     {
-        var query = new GetStrengthsWeaknessesQuery();
+        var query = new GetStrengthsWeaknessesQuery(academicYearId);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, result));
     }

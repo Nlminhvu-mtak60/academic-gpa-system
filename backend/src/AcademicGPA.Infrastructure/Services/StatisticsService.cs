@@ -25,9 +25,13 @@ public class StatisticsService : IStatisticsService
         _gpaCalculator = gpaCalculator;
     }
 
-    public async Task<IReadOnlyList<GpaTrendDto>> GetGpaTrendAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Loads every non-deleted year of the student (with semesters, courses, scores) and the subset in scope:
+    /// one academic year when <paramref name="academicYearId"/> is given, otherwise all of them.
+    /// </summary>
+    private async Task<(StudentProfile Profile, List<AcademicYear> AllYears, List<AcademicYear> ScopeYears)> LoadYearsAsync(
+        Guid userId, Guid? academicYearId, CancellationToken cancellationToken)
     {
-        // 1. Fetch Student Profile
         var profile = await _context.StudentProfiles
             .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
 
@@ -36,7 +40,6 @@ public class StatisticsService : IStatisticsService
             throw new NotFoundException("StudentProfile", userId);
         }
 
-        // 2. Fetch all academic years and semesters chronologically
         var academicYears = await _context.AcademicYears
             .Include(ay => ay.Semesters.Where(s => !s.IsDeleted))
                 .ThenInclude(s => s.Courses.Where(c => !c.IsDeleted))
@@ -44,6 +47,32 @@ public class StatisticsService : IStatisticsService
             .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
             .OrderBy(ay => ay.SortOrder)
             .ToListAsync(cancellationToken);
+
+        if (academicYearId == null)
+        {
+            return (profile, academicYears, academicYears);
+        }
+
+        // Only the caller's own, non-deleted years can be selected
+        var scopeYear = academicYears.FirstOrDefault(ay => ay.Id == academicYearId.Value)
+            ?? throw new NotFoundException("AcademicYear", academicYearId.Value);
+
+        return (profile, academicYears, new List<AcademicYear> { scopeYear });
+    }
+
+    /// <summary>Detailed (non-imported) courses of the given years.</summary>
+    private static List<Course> DetailedCourses(IEnumerable<AcademicYear> years) => years
+        .Where(ay => !ay.IsImported)
+        .SelectMany(ay => ay.Semesters)
+        .Where(s => !s.IsImported)
+        .SelectMany(s => s.Courses)
+        .ToList();
+
+    public async Task<IReadOnlyList<GpaTrendDto>> GetGpaTrendAsync(Guid userId, Guid? academicYearId, CancellationToken cancellationToken)
+    {
+        // 1-2. All years chronologically; the rolling cumulative GPA always needs every earlier semester
+        var (_, academicYears, scopeYears) = await LoadYearsAsync(userId, academicYearId, cancellationToken);
+        var scopeYearIds = scopeYears.Select(ay => ay.Id).ToHashSet();
 
         // 3. Flatten semesters chronologically (including imported ones)
         var sortedSemesters = academicYears
@@ -69,7 +98,7 @@ public class StatisticsService : IStatisticsService
             else
             {
                 var semCourses = semester.Courses.Where(c => !c.IsDeleted).ToList();
-                var gradedSemCourses = semCourses.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+                var gradedSemCourses = semCourses.Where(c => c.CountsTowardGpa).ToList();
                 semGpa10 = _gpaCalculator.CalculateGpa10(gradedSemCourses);
                 semGpa4 = _gpaCalculator.CalculateGpa4(gradedSemCourses);
             }
@@ -80,7 +109,7 @@ public class StatisticsService : IStatisticsService
                 .ToList();
 
             var bestAttemptsAcc = _gpaCalculator.FilterBestAttempts(detailedCoursesAcc).ToList();
-            var gradedBestAttemptsAcc = bestAttemptsAcc.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+            var gradedBestAttemptsAcc = bestAttemptsAcc.Where(c => c.CountsTowardGpa).ToList();
 
             decimal totalGpa10Weight = 0m;
             decimal totalGpa4Weight = 0m;
@@ -119,6 +148,12 @@ public class StatisticsService : IStatisticsService
             decimal? rollingCumGpa10 = totalGradedCredits > 0 ? Math.Round(totalGpa10Weight / totalGradedCredits, 2, MidpointRounding.AwayFromZero) : null;
             decimal? rollingCumGpa4 = totalGradedCredits > 0 ? Math.Round(totalGpa4Weight / totalGradedCredits, 2, MidpointRounding.AwayFromZero) : null;
 
+            // Only semesters of the requested year are returned (their cumulative value still counts earlier years)
+            if (!scopeYearIds.Contains(semester.AcademicYearId))
+            {
+                continue;
+            }
+
             trendList.Add(new GpaTrendDto(
                 semester.Id,
                 semester.SemesterName,
@@ -133,27 +168,10 @@ public class StatisticsService : IStatisticsService
         return trendList;
     }
 
-    public async Task<GradeDistributionDto> GetGradeDistributionAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<GradeDistributionDto> GetGradeDistributionAsync(Guid userId, Guid? academicYearId, CancellationToken cancellationToken)
     {
-        var profile = await _context.StudentProfiles
-            .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
-
-        if (profile == null)
-        {
-            throw new NotFoundException("StudentProfile", userId);
-        }
-
-        var academicYears = await _context.AcademicYears
-            .Include(ay => ay.Semesters.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Courses.Where(c => !c.IsDeleted))
-                    .ThenInclude(c => c.Score)
-            .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
-            .ToListAsync(cancellationToken);
-
-        var allCourses = academicYears
-            .SelectMany(ay => ay.Semesters)
-            .SelectMany(s => s.Courses)
-            .ToList();
+        var (_, _, scopeYears) = await LoadYearsAsync(userId, academicYearId, cancellationToken);
+        var allCourses = DetailedCourses(scopeYears);
 
         var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
 
@@ -181,92 +199,47 @@ public class StatisticsService : IStatisticsService
         return new GradeDistributionDto(aPlus, a, bPlus, b, cPlus, c, dPlus, d, f);
     }
 
-    public async Task<CreditProgressDto> GetCreditProgressAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<CreditProgressDto> GetCreditProgressAsync(Guid userId, Guid? academicYearId, CancellationToken cancellationToken)
     {
-        var profile = await _context.StudentProfiles
-            .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
+        var (profile, academicYears, scopeYears) = await LoadYearsAsync(userId, academicYearId, cancellationToken);
 
-        if (profile == null)
-        {
-            throw new NotFoundException("StudentProfile", userId);
-        }
-
-        var academicYears = await _context.AcademicYears
-            .Include(ay => ay.Semesters.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Courses.Where(c => !c.IsDeleted))
-                    .ThenInclude(c => c.Score)
-            .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
-            .ToListAsync(cancellationToken);
-
-        var allCourses = academicYears
-            .Where(ay => !ay.IsImported)
-            .SelectMany(ay => ay.Semesters)
-            .Where(s => !s.IsImported)
-            .SelectMany(s => s.Courses)
-            .ToList();
-
-        var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-
-        int completedCredits = bestAttempts
-            .Where(c => c.Score != null && c.Score.IsPass == true)
-            .Sum(c => c.Credits);
+        // Credits of the requested scope (best attempt within the scope, plus imported totals)
+        var scopeCourses = DetailedCourses(scopeYears);
+        var bestAttempts = _gpaCalculator.FilterBestAttempts(scopeCourses).ToList();
 
         int failedCredits = bestAttempts
             .Where(c => c.Score != null && c.Score.IsPass == false)
             .Sum(c => c.Credits);
 
-        int inProgressCredits = allCourses
+        int inProgressCredits = scopeCourses
             .Where(c => c.Score == null || !c.Score.CourseScore.HasValue)
             .Sum(c => c.Credits);
 
-        // Add imported summary credits
-        foreach (var ay in academicYears.Where(ay => ay.IsImported))
-        {
-            completedCredits += ay.ImportedCredits;
-        }
+        int completedCredits = _gpaCalculator.CalculateAggregate(scopeYears).PassedCredits;
 
-        foreach (var s in academicYears.Where(ay => !ay.IsImported).SelectMany(ay => ay.Semesters).Where(s => s.IsImported))
-        {
-            completedCredits += s.ImportedCredits;
-        }
-
+        // Progress towards graduation always uses the whole program
+        int cumulativeCompletedCredits = _gpaCalculator.CalculateAggregate(academicYears).PassedCredits;
         int totalRequiredCredits = profile.TotalRequiredCredits;
-        int remainingCredits = Math.Max(0, totalRequiredCredits - completedCredits);
+        int remainingCredits = Math.Max(0, totalRequiredCredits - cumulativeCompletedCredits);
 
         return new CreditProgressDto(
             completedCredits,
             failedCredits,
             inProgressCredits,
             totalRequiredCredits,
-            remainingCredits
+            remainingCredits,
+            cumulativeCompletedCredits
         );
     }
 
-    public async Task<StrengthsWeaknessesDto> GetStrengthsWeaknessesAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<StrengthsWeaknessesDto> GetStrengthsWeaknessesAsync(Guid userId, Guid? academicYearId, CancellationToken cancellationToken)
     {
-        var profile = await _context.StudentProfiles
-            .FirstOrDefaultAsync(sp => sp.UserId == userId, cancellationToken);
-
-        if (profile == null)
-        {
-            throw new NotFoundException("StudentProfile", userId);
-        }
-
-        var academicYears = await _context.AcademicYears
-            .Include(ay => ay.Semesters.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Courses.Where(c => !c.IsDeleted))
-                    .ThenInclude(c => c.Score)
-            .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
-            .ToListAsync(cancellationToken);
-
-        var allCourses = academicYears
-            .SelectMany(ay => ay.Semesters)
-            .SelectMany(s => s.Courses)
-            .ToList();
+        var (_, _, scopeYears) = await LoadYearsAsync(userId, academicYearId, cancellationToken);
+        var allCourses = DetailedCourses(scopeYears);
 
         var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
         var gradedAttempts = bestAttempts
-            .Where(c => c.Score != null && c.Score.CourseScore.HasValue)
+            .Where(c => c.CountsTowardGpa)
             .ToList();
 
         var strongest = gradedAttempts

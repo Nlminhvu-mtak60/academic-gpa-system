@@ -28,6 +28,8 @@ export interface CreditProgressDto {
   inProgressCredits: number;
   totalRequiredCredits: number;
   remainingCredits: number;
+  /** Credits passed in the whole program (completedCredits only covers the selected year when one is chosen). */
+  cumulativeCompletedCredits: number;
 }
 
 export interface StrengthWeaknessCourseDto {
@@ -42,24 +44,27 @@ export interface StrengthsWeaknessesDto {
   weakestCourses: StrengthWeaknessCourseDto[];
 }
 
+/** Omit academicYearId (or pass undefined) for the whole program. */
+const scopeParams = (academicYearId?: string) => (academicYearId ? { params: { academicYearId } } : undefined);
+
 export const statisticsApi = {
-  getGpaTrend: async () => {
-    const response = await axiosInstance.get('/v1/statistics/gpa-trend');
+  getGpaTrend: async (academicYearId?: string) => {
+    const response = await axiosInstance.get('/v1/statistics/gpa-trend', scopeParams(academicYearId));
     return response.data;
   },
 
-  getGradeDistribution: async () => {
-    const response = await axiosInstance.get('/v1/statistics/grade-distribution');
+  getGradeDistribution: async (academicYearId?: string) => {
+    const response = await axiosInstance.get('/v1/statistics/grade-distribution', scopeParams(academicYearId));
     return response.data;
   },
 
-  getCreditProgress: async () => {
-    const response = await axiosInstance.get('/v1/statistics/credit-progress');
+  getCreditProgress: async (academicYearId?: string) => {
+    const response = await axiosInstance.get('/v1/statistics/credit-progress', scopeParams(academicYearId));
     return response.data;
   },
 
-  getStrengthsWeaknesses: async () => {
-    const response = await axiosInstance.get('/v1/statistics/strengths-weaknesses');
+  getStrengthsWeaknesses: async (academicYearId?: string) => {
+    const response = await axiosInstance.get('/v1/statistics/strengths-weaknesses', scopeParams(academicYearId));
     return response.data;
   }
 };

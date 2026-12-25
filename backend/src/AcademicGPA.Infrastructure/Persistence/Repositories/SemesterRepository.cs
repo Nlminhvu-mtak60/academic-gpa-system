@@ -18,13 +18,22 @@ public class SemesterRepository : GenericRepository<Semester>, ISemesterReposito
 
     public async Task<IReadOnlyList<Semester>> GetByAcademicYearIdAsync(Guid academicYearId, CancellationToken cancellationToken = default)
     {
-        return await DbContext.Semesters
-            .Include(s => s.Courses.Where(c => !c.IsDeleted))
-                .ThenInclude(c => c.Score)
+        // Separate queries sorted in memory, see AcademicYearRepository.GetByStudentProfileIdAsync
+        var semesters = await DbContext.Semesters
             .Where(s => s.AcademicYearId == academicYearId && !s.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        await DbContext.Courses
+            .Include(c => c.Score)
+            .Where(c => c.Semester.AcademicYearId == academicYearId
+                && !c.Semester.IsDeleted
+                && !c.IsDeleted)
+            .LoadAsync(cancellationToken);
+
+        return semesters
             .OrderBy(s => s.SortOrder)
             .ThenBy(s => s.SemesterName)
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 
     public async Task<Semester?> GetByIdWithOwnerAsync(Guid id, Guid studentProfileId, CancellationToken cancellationToken = default)

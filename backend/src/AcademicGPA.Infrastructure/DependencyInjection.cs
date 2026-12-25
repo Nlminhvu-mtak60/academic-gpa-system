@@ -17,22 +17,34 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        // Register PostgreSQL DB Context (supports Render DATABASE_URL & standard connection strings)
+        // Register DB Context (supports SQL Server for local dev, PostgreSQL / Render for production)
         var rawConnectionString = Environment.GetEnvironmentVariable("DATABASE_URL")
             ?? configuration.GetConnectionString("DefaultConnection") 
             ?? "Host=localhost;Port=5432;Database=AcademicGPA;Username=postgres;Password=postgres";
 
-        var connectionString = ParsePostgresUri(rawConnectionString);
+        if (IsSqlServer(rawConnectionString))
+        {
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseSqlServer(rawConnectionString, b =>
+                {
+                    b.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
+                    b.EnableRetryOnFailure(10, TimeSpan.FromSeconds(5), null);
+                }));
+        }
+        else
+        {
+            var connectionString = ParsePostgresUri(rawConnectionString);
 
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(connectionString, b =>
-            {
-                b.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
-                b.EnableRetryOnFailure(
-                    maxRetryCount: 5,
-                    maxRetryDelay: TimeSpan.FromSeconds(10),
-                    errorCodesToAdd: null);
-            }));
+            services.AddDbContext<ApplicationDbContext>(options =>
+                options.UseNpgsql(connectionString, b =>
+                {
+                    b.MigrationsAssembly(typeof(ApplicationDbContext).Assembly.FullName);
+                    b.EnableRetryOnFailure(
+                        maxRetryCount: 10,
+                        maxRetryDelay: TimeSpan.FromSeconds(5),
+                        errorCodesToAdd: null);
+                }));
+        }
 
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -43,6 +55,10 @@ public static class DependencyInjection
         // Register Core Services
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<IPasswordResetTokenService, PasswordResetTokenService>();
+        services.AddSingleton<IAvatarStorage, AvatarStorage>();
+        services.AddHostedService<DataRetentionService>();
+        services.AddHostedService<LeakedPasswordRemediationService>();
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IGpaCalculator, GpaCalculator>();
@@ -51,8 +67,9 @@ public static class DependencyInjection
 
         // Transcript Import Services
         services.AddScoped<IUniversityDetector, UniversityDetectorService>();
-        services.AddScoped<ITranscriptImporter, ExcelTranscriptImporter>();
-        services.AddScoped<IGeminiVisionService, GeminiVisionService>();
+        services.AddScoped<ExcelTranscriptImporter>();
+        services.AddScoped<ITranscriptImporter>(sp => sp.GetRequiredService<ExcelTranscriptImporter>());
+        services.AddHttpClient<IGeminiVisionService, GeminiVisionService>();
         services.AddScoped<PdfTranscriptImporter>();
         services.AddScoped<ImageOcrTranscriptImporter>();
         services.AddScoped<TextTranscriptImporter>();
@@ -84,6 +101,8 @@ public static class DependencyInjection
             
             client.BaseAddress = new Uri(baseUrl);
             client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+            // The AI service caps its own LLM time budget and then falls back to the rule engine
+            client.Timeout = TimeSpan.FromSeconds(int.TryParse(config["AiService:TimeoutSeconds"], out var timeout) ? timeout : 75);
         });
 
         return services;
@@ -102,14 +121,21 @@ public static class DependencyInjection
             var database = uri.AbsolutePath.TrimStart('/');
 
             // Format into Npgsql-compatible connection string with SSL requirements and connection pooling resilience
-            return $"Host={host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true;KeepAlive=30;Timeout=30;CommandTimeout=60;";
+            return $"Host={host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true;KeepAlive=15;Timeout=15;CommandTimeout=30;Pooling=true;MinPoolSize=0;MaxPoolSize=20;Connection Lifetime=120;Connection Idle Lifetime=10;";
         }
 
         if (!connectionString.Contains("KeepAlive", StringComparison.OrdinalIgnoreCase))
         {
-            connectionString += ";KeepAlive=30;Timeout=30;CommandTimeout=60;";
+            connectionString += ";KeepAlive=15;Timeout=15;CommandTimeout=30;Pooling=true;MinPoolSize=0;MaxPoolSize=20;Connection Lifetime=120;Connection Idle Lifetime=10;";
         }
 
         return connectionString;
+    }
+
+    private static bool IsSqlServer(string connectionString)
+    {
+        return connectionString.Contains("Server=", StringComparison.OrdinalIgnoreCase)
+            || connectionString.Contains("Data Source=", StringComparison.OrdinalIgnoreCase)
+            || connectionString.Contains("Trusted_Connection", StringComparison.OrdinalIgnoreCase);
     }
 }

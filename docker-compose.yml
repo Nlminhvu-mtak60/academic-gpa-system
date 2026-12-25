@@ -27,6 +27,8 @@ services:
       - "8000:8000"
     environment:
       - AI_SERVICE_API_KEY=SuperSecretAiAdvisorApiKey123!
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -43,12 +45,15 @@ services:
     environment:
       - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=AcademicGPA;Username=postgres;Password=YourSecurePassword123!
       - AiService__BaseUrl=http://ai-service:8000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - AiService__ApiKey=SuperSecretAiAdvisorApiKey123!
       - ApplyMigrationsOnStartup=true
       - Jwt__Secret=SuperSecretKeyEnsure32CharactersLongAndSecureForSigning!
       - Jwt__Issuer=gpa-api-server
       - Jwt__Audience=gpa-client-app
       - PORT=10000
+      # Local stack only: Development allows the dev JWT secret and seeds the dev admin
+      - ASPNETCORE_ENVIRONMENT=Development
     depends_on:
       db:
         condition: service_healthy

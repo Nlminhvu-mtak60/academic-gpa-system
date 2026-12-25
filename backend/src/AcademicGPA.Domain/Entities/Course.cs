@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using AcademicGPA.Domain.ValueObjects;
 
 namespace AcademicGPA.Domain.Entities;
 
@@ -42,6 +43,29 @@ public class Course
     /// Foreign key pointing to the original attempt course if this is a retake.
     /// </summary>
     public Guid? OriginalCourseId { get; set; }
+
+    /// <summary>
+    /// Course does not count towards GPA (e.g. Physical Education, National Defense, certificates)
+    /// but its credits still count towards graduation when passed.
+    /// </summary>
+    public bool ExcludeFromGpa { get; set; }
+
+    /// <summary>
+    /// Component weights in percent (Attendance + Continuous + Final = 100). Default 10/30/60.
+    /// </summary>
+    public int AttendanceWeight { get; set; } = ScoreWeights.DefaultAttendance;
+    public int ContinuousWeight { get; set; } = ScoreWeights.DefaultContinuous;
+    public int FinalWeight { get; set; } = ScoreWeights.DefaultFinal;
+
+    /// <summary>
+    /// Component weights of this course.
+    /// </summary>
+    public ScoreWeights Weights => new(AttendanceWeight, ContinuousWeight, FinalWeight);
+
+    /// <summary>
+    /// True when the course has a final score and is included in GPA (in-memory use only, not translatable to SQL).
+    /// </summary>
+    public bool CountsTowardGpa => !ExcludeFromGpa && Score?.CourseScore != null;
 
     /// <summary>
     /// Soft-delete indicator.

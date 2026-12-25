@@ -1,36 +1,40 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using AcademicGPA.Domain.Interfaces;
+using AcademicGPA.Application.Common;
+using AcademicGPA.Application.Common.Interfaces;
+using AcademicGPA.Application.Features.Privacy;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace AcademicGPA.Application.Features.Settings.Commands.DeleteAcademicHistory;
 
-public record DeleteAcademicHistoryCommand(Guid StudentProfileId) : IRequest;
+/// <summary>
+/// Data subject right to erasure, limited to academic records (the account stays).
+/// </summary>
+public record DeleteAcademicHistoryCommand(Guid UserId, string IpAddress = "") : IRequest;
 
 public class DeleteAcademicHistoryCommandHandler : IRequestHandler<DeleteAcademicHistoryCommand>
 {
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly IApplicationDbContext _context;
+    private readonly IAdminService _adminService;
 
-    public DeleteAcademicHistoryCommandHandler(IUnitOfWork unitOfWork)
+    public DeleteAcademicHistoryCommandHandler(IApplicationDbContext context, IAdminService adminService)
     {
-        _unitOfWork = unitOfWork;
+        _context = context;
+        _adminService = adminService;
     }
 
     public async Task Handle(DeleteAcademicHistoryCommand request, CancellationToken cancellationToken)
     {
-        var academicYears = await _unitOfWork.AcademicYears
-            .GetQueryable()
-            .Where(y => y.StudentProfileId == request.StudentProfileId)
-            .ToListAsync(cancellationToken);
+        var profile = await _context.StudentProfiles
+            .FirstOrDefaultAsync(p => p.UserId == request.UserId, cancellationToken);
 
-        foreach (var year in academicYears)
+        if (profile != null)
         {
-            _unitOfWork.AcademicYears.Delete(year);
+            await AcademicDataEraser.EraseAsync(_context, profile.Id, cancellationToken);
         }
-        
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _adminService.LogActivityAsync(request.UserId, AuditActivities.AcademicHistoryDeleted, request.IpAddress, cancellationToken);
     }
 }

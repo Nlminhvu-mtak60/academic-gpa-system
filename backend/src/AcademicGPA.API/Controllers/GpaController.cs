@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using AcademicGPA.Application.Features.Gpa.Queries.GetAcademicYearGpa;
 using AcademicGPA.Application.Features.Gpa.Queries.GetCumulativeGpa;
 using AcademicGPA.Application.Features.Gpa.Queries.GetGpaClassification;
+using AcademicGPA.Application.Features.Gpa.Queries.GetRetakeSuggestions;
 using AcademicGPA.Application.Features.Gpa.Queries.GetSemesterGpa;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -50,6 +51,14 @@ public class GpaController : ControllerBase
     public async Task<IActionResult> GetGpaClassification()
     {
         var query = new GetGpaClassificationQuery();
+        var result = await _mediator.Send(query);
+        return Ok(new ApiResponse(true, result));
+    }
+
+    [HttpGet("retake-suggestions")]
+    public async Task<IActionResult> GetRetakeSuggestions([FromQuery] decimal targetScore = 8.0m, [FromQuery] int limit = 10)
+    {
+        var query = new GetRetakeSuggestionsQuery(targetScore, limit);
         var result = await _mediator.Send(query);
         return Ok(new ApiResponse(true, result));
     }

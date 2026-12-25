@@ -29,8 +29,13 @@ public class GeminiVisionService : IGeminiVisionService
 
     public async Task<TranscriptImportResult> ExtractTranscriptAsync(Stream fileStream, string fileName, string mimeType, CancellationToken cancellationToken)
     {
+        // Same GEMINI_API_KEY as the AI service unless a backend-specific Gemini:ApiKey is set
         var apiKey = _configuration["Gemini:ApiKey"];
-        var model = _configuration["Gemini:Model"] ?? "gemini-2.5-pro";
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            apiKey = _configuration["GEMINI_API_KEY"];
+        }
+        var model = _configuration["Gemini:Model"] ?? "gemini-3.5-flash";
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {

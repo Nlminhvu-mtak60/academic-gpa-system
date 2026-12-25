@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { BookOpen } from 'lucide-react';
+import { LegalDocumentDialog, LegalDocument } from '../../pages/legal/LegalDocumentDialog';
 
 export const GuestLayout: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
+  // Opened in a dialog: navigating away would wipe a half-filled login/registration form
+  const [legalDoc, setLegalDoc] = useState<LegalDocument | null>(null);
 
   if (isLoading) {
     return (
@@ -36,8 +39,10 @@ export const GuestLayout: React.FC = () => {
           </p>
         </div>
 
-        <div className="text-sm text-brand-100">
-          © 2026 Academic GPA System. All rights reserved.
+        <div className="text-sm text-brand-100 space-x-3">
+          <span>© 2026 Academic GPA System.</span>
+          <button type="button" onClick={() => setLegalDoc('privacy')} className="underline hover:text-white">Chính sách bảo vệ dữ liệu cá nhân</button>
+          <button type="button" onClick={() => setLegalDoc('terms')} className="underline hover:text-white">Điều khoản sử dụng</button>
         </div>
       </div>
 
@@ -45,8 +50,14 @@ export const GuestLayout: React.FC = () => {
       <div className="flex w-full lg:w-1/2 items-center justify-center p-8">
         <div className="w-full max-w-md">
           <Outlet />
+          <div className="mt-6 text-center text-xs text-gray-500 dark:text-gray-400 space-x-3 lg:hidden">
+            <button type="button" onClick={() => setLegalDoc('privacy')} className="hover:underline">Chính sách bảo vệ dữ liệu cá nhân</button>
+            <button type="button" onClick={() => setLegalDoc('terms')} className="hover:underline">Điều khoản sử dụng</button>
+          </div>
         </div>
       </div>
+
+      {legalDoc && <LegalDocumentDialog document={legalDoc} onOpen={setLegalDoc} onClose={() => setLegalDoc(null)} />}
     </div>
   );
 };

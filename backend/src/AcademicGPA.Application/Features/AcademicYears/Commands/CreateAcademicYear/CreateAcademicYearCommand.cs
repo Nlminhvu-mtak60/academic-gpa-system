@@ -81,6 +81,10 @@ public class CreateAcademicYearCommandHandler : IRequestHandler<CreateAcademicYe
         var existingYearsCount = await _context.AcademicYears
             .CountAsync(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted, cancellationToken);
 
+        // The dashboard reports on the current year, so a student without one gets the new year as current
+        var hasCurrentYear = await _context.AcademicYears
+            .AnyAsync(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted && ay.IsCurrent, cancellationToken);
+
         // 5. Create AcademicYear entity
         var academicYear = new AcademicYear
         {
@@ -90,8 +94,8 @@ public class CreateAcademicYearCommandHandler : IRequestHandler<CreateAcademicYe
             EndYear = request.EndYear,
             StartDate = new DateTime(request.StartYear, 9, 1, 0, 0, 0, DateTimeKind.Utc),
             EndDate = new DateTime(request.EndYear, 6, 30, 0, 0, 0, DateTimeKind.Utc),
-            Status = "Completed",
-            IsCurrent = false,
+            Status = hasCurrentYear ? "Completed" : "Current",
+            IsCurrent = !hasCurrentYear,
             SortOrder = existingYearsCount,
             IsDeleted = false
         };

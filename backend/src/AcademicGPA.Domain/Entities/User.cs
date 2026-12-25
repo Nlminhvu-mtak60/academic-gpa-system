@@ -88,10 +88,15 @@ public class User
     public DateTime? LockedAt { get; set; }
 
     /// <summary>
+    /// When the user finished (or skipped) the first-login product tour. Null = show the tour.
+    /// </summary>
+    public DateTime? OnboardingCompletedAt { get; set; }
+
+    /// <summary>
     /// Explanation of why the account was locked by an administrator.
     /// </summary>
     public string? LockReason { get; set; }
- 
+
     /// <summary>
     /// Indicates whether the account has been soft-deleted.
     /// </summary>

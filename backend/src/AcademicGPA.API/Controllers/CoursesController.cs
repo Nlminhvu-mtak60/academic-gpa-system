@@ -8,6 +8,7 @@ using AcademicGPA.Application.Features.Courses.Queries.GetEligibleOriginalCourse
 using AcademicGPA.Application.Features.Scores.Commands.UpdateScores;
 using AcademicGPA.Application.Features.Scores.Queries.GetScoreAuditLogs;
 using AcademicGPA.Application.Features.Scores.Queries.GetScores;
+using AcademicGPA.Domain.ValueObjects;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,7 +44,11 @@ public class CoursesController : ControllerBase
             request.CourseName,
             request.Credits,
             request.IsRetake,
-            request.OriginalCourseId
+            request.OriginalCourseId,
+            request.ExcludeFromGpa,
+            request.AttendanceWeight ?? ScoreWeights.DefaultAttendance,
+            request.ContinuousWeight ?? ScoreWeights.DefaultContinuous,
+            request.FinalWeight ?? ScoreWeights.DefaultFinal
         );
         var result = await _mediator.Send(command);
 
@@ -52,7 +57,11 @@ public class CoursesController : ControllerBase
             id = result.Id,
             courseCode = result.CourseCode,
             courseName = result.CourseName,
-            credits = result.Credits
+            credits = result.Credits,
+            excludeFromGpa = result.ExcludeFromGpa,
+            attendanceWeight = result.AttendanceWeight,
+            continuousWeight = result.ContinuousWeight,
+            finalWeight = result.FinalWeight
         };
 
         return StatusCode(201, new ApiResponse(true, responseData, null, "Course added successfully."));
@@ -67,7 +76,11 @@ public class CoursesController : ControllerBase
             request.CourseName,
             request.Credits,
             request.IsRetake,
-            request.OriginalCourseId
+            request.OriginalCourseId,
+            request.ExcludeFromGpa,
+            request.AttendanceWeight ?? ScoreWeights.DefaultAttendance,
+            request.ContinuousWeight ?? ScoreWeights.DefaultContinuous,
+            request.FinalWeight ?? ScoreWeights.DefaultFinal
         );
         await _mediator.Send(command);
         return Ok(new ApiResponse(true, null, null, "Course updated successfully."));
@@ -152,7 +165,11 @@ public class CoursesController : ControllerBase
         string CourseName,
         int Credits,
         bool IsRetake,
-        Guid? OriginalCourseId
+        Guid? OriginalCourseId,
+        bool ExcludeFromGpa = false,
+        int? AttendanceWeight = null,
+        int? ContinuousWeight = null,
+        int? FinalWeight = null
     );
 
     public record UpdateCourseRequest(
@@ -160,7 +177,11 @@ public class CoursesController : ControllerBase
         string CourseName,
         int Credits,
         bool IsRetake,
-        Guid? OriginalCourseId
+        Guid? OriginalCourseId,
+        bool ExcludeFromGpa = false,
+        int? AttendanceWeight = null,
+        int? ContinuousWeight = null,
+        int? FinalWeight = null
     );
 
     public record UpdateScoresRequest(

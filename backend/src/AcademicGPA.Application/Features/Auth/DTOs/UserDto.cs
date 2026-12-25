@@ -11,5 +11,6 @@ public record UserDto(
     string? AvatarUrl,
     string PreferredLanguage,
     string PreferredTheme,
-    bool ForcePasswordChange = false
+    bool ForcePasswordChange = false,
+    bool NeedsOnboarding = false
 );

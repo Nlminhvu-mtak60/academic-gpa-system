@@ -37,6 +37,24 @@ public class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.Property(c => c.OriginalCourseId)
             .IsRequired(false);
 
+        builder.Property(c => c.ExcludeFromGpa)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        // No HasDefaultValue on the weights: EF would treat a weight of 0 as "unset" and let the
+        // database default replace it. Defaults for existing rows come from the migration instead.
+        builder.Property(c => c.AttendanceWeight)
+            .IsRequired();
+
+        builder.Property(c => c.ContinuousWeight)
+            .IsRequired();
+
+        builder.Property(c => c.FinalWeight)
+            .IsRequired();
+
+        builder.Ignore(c => c.Weights);
+        builder.Ignore(c => c.CountsTowardGpa);
+
         builder.Property(c => c.IsDeleted)
             .IsRequired()
             .HasDefaultValue(false);

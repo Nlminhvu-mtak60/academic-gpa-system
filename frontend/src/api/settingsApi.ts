@@ -14,6 +14,12 @@ export interface UpdateUserEmailRequest {
 }
 
 export const settingsApi = {
+  /** Marks the first-login tour as done (finished or skipped) for this account. */
+  completeOnboarding: async () => {
+    const response = await axiosInstance.post('/v1/settings/onboarding/complete');
+    return response.data;
+  },
+
   getSettings: async () => {
     const response = await axiosInstance.get('/v1/settings');
     return response.data;

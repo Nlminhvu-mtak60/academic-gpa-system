@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AcademicGPA.Application.Common.Exceptions;
@@ -169,7 +170,7 @@ public class AiAdvisorServiceTests
         var mockAiClient = new Mock<IAiAdvisorServiceClient>();
         var gpaCalc = new GpaCalculator();
 
-        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, gpaCalc);
+        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, gpaCalc, Mock.Of<IConsentService>());
 
         Func<Task> act = async () => await handler.Handle(new SendMessageCommand(conversation.Id, "Hello Advisor"), CancellationToken.None);
         await act.Should().ThrowAsync<RateLimitException>();
@@ -229,13 +230,13 @@ public class AiAdvisorServiceTests
             It.IsAny<string>(),
             It.IsAny<AiServiceAcademicContextDto>(),
             It.IsAny<IEnumerable<AiServiceChatMessageDto>>(),
-            It.IsAny<CancellationToken>()))
+            It.IsAny<AiChatOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AiServiceResponseDto("Focus on CS101 methods.", 20, "RuleEngine"))
             .Verifiable();
 
         var gpaCalc = new GpaCalculator();
 
-        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, gpaCalc);
+        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, gpaCalc, Mock.Of<IConsentService>());
 
         var result = await handler.Handle(new SendMessageCommand(conversation.Id, "How can I improve my grades?"), CancellationToken.None);
 
@@ -267,7 +268,76 @@ public class AiAdvisorServiceTests
                 ctx.WeakCourses[0].CourseCode == "MATH101"
             ),
             It.IsAny<IEnumerable<AiServiceChatMessageDto>>(),
-            It.IsAny<CancellationToken>()
+            It.IsAny<AiChatOptions>(), It.IsAny<CancellationToken>()
         ), Times.Once);
+    }
+
+    [Fact]
+    public async Task SendMessage_ShouldSendFullCourseContext_AndNameNewConversation()
+    {
+        using var context = CreateContext();
+        await SeedStudentDataAsync(context);
+
+        var aliceId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var sem1 = await context.Semesters.FirstAsync(s => s.SemesterName == "Semester 1");
+        var inProgress = new Course { SemesterId = sem1.Id, CourseCode = "CS201", CourseName = "Data Structures", Credits = 4 };
+        context.Scores.Add(new Score { Course = inProgress, AttendanceScore = 9.0m, ContinuousScore = 7.0m });
+
+        var conversation = new Conversation { Id = Guid.NewGuid(), UserId = aliceId, Title = "Tư vấn ngày 26/10/2026" };
+        context.Conversations.Add(conversation);
+        await context.SaveChangesAsync();
+
+        var mockUserService = new Mock<ICurrentUserService>();
+        mockUserService.Setup(u => u.UserId).Returns(aliceId.ToString());
+
+        AiServiceAcademicContextDto? sentContext = null;
+        var mockAiClient = new Mock<IAiAdvisorServiceClient>();
+        mockAiClient.Setup(c => c.GetChatResponseAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AiServiceAcademicContextDto>(),
+                It.IsAny<IEnumerable<AiServiceChatMessageDto>>(), It.IsAny<AiChatOptions>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, AiServiceAcademicContextDto, IEnumerable<AiServiceChatMessageDto>, AiChatOptions, CancellationToken>(
+                (_, _, ctx, _, _, _) => sentContext = ctx)
+            .ReturnsAsync(new AiServiceResponseDto("Bạn cần thi 8.5.", 20, "Gemini"));
+
+        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, new GpaCalculator(), Mock.Of<IConsentService>());
+        await handler.Handle(new SendMessageCommand(conversation.Id, "Cần thi bao nhiêu môn CS201 để được B+?"), CancellationToken.None);
+
+        sentContext.Should().NotBeNull();
+        sentContext!.CurrentCumulativeGpa4.Should().Be(3.0m);
+        sentContext.Courses!.Select(c => c.CourseCode).Should().BeEquivalentTo("MATH101", "CS101");
+        sentContext.InProgressCourses.Should().ContainSingle();
+        sentContext.InProgressCourses![0].Should().Be(
+            new AiServiceInProgressCourseDto("CS201", "Data Structures", 4, "2022-2023 - Semester 1", 9.0m, 7.0m));
+
+        var saved = await context.Conversations.FirstAsync(c => c.Id == conversation.Id);
+        saved.Title.Should().Be("Cần thi bao nhiêu môn CS201 để được B+?");
+    }
+
+    [Fact]
+    public async Task SendMessage_ShouldKeepUserMessage_AndThrowServiceUnavailable_WhenAiServiceDown()
+    {
+        using var context = CreateContext();
+        await SeedStudentDataAsync(context);
+
+        var aliceId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var conversation = new Conversation { Id = Guid.NewGuid(), UserId = aliceId, Title = "Help" };
+        context.Conversations.Add(conversation);
+        await context.SaveChangesAsync();
+
+        var mockUserService = new Mock<ICurrentUserService>();
+        mockUserService.Setup(u => u.UserId).Returns(aliceId.ToString());
+
+        var mockAiClient = new Mock<IAiAdvisorServiceClient>();
+        mockAiClient.Setup(c => c.GetChatResponseAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AiServiceAcademicContextDto>(),
+                It.IsAny<IEnumerable<AiServiceChatMessageDto>>(), It.IsAny<AiChatOptions>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Connection refused"));
+
+        var handler = new SendMessageCommandHandler(context, mockUserService.Object, mockAiClient.Object, new GpaCalculator(), Mock.Of<IConsentService>());
+        Func<Task> act = async () => await handler.Handle(new SendMessageCommand(conversation.Id, "Hello"), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ServiceUnavailableException>();
+        var messages = await context.ConversationMessages.Where(m => m.ConversationId == conversation.Id).ToListAsync();
+        messages.Should().ContainSingle(m => m.Role == "user" && m.Content == "Hello");
     }
 }

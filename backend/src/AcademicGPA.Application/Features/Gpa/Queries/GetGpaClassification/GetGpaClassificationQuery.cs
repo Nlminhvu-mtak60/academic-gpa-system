@@ -55,15 +55,8 @@ public class GetGpaClassificationQueryHandler : IRequestHandler<GetGpaClassifica
             .Where(ay => ay.StudentProfileId == profile.Id && !ay.IsDeleted)
             .ToListAsync(cancellationToken);
 
-        var allCourses = academicYears
-            .SelectMany(ay => ay.Semesters)
-            .SelectMany(s => s.Courses)
-            .ToList();
-
-        // 4. Calculate Cumulative GPA
-        var bestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var gradedBestAttempts = bestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
-        var cumulativeGpa10 = _gpaCalculator.CalculateGpa10(gradedBestAttempts);
+        // 4. Calculate Cumulative GPA (best attempts plus imported historical years/semesters)
+        var cumulativeGpa10 = _gpaCalculator.CalculateAggregate(academicYears).Gpa10;
 
         // 5. Determine Classification according to thresholds
         string classEn = "Poor";

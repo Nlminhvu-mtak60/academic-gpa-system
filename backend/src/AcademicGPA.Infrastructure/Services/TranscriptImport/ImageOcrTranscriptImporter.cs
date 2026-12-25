@@ -20,7 +20,7 @@ public class ImageOcrTranscriptImporter : ITranscriptImporter
 
     public async Task<TranscriptImportResult> ImportAsync(Stream input, string? fileName = null, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Importing Image via Gemini 2.5 Pro Vision");
+        _logger.LogInformation("Importing Image via Gemini Vision");
         
         string extension = Path.GetExtension(fileName)?.ToLowerInvariant() ?? ".png";
         string mimeType = extension switch

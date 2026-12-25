@@ -13,19 +13,48 @@ namespace AcademicGPA.Infrastructure.Services;
 public class GpaCalculator : IGpaCalculator
 {
     public decimal? CalculateCourseScore(decimal? attendance, decimal? continuous, decimal? final)
+        => CalculateCourseScore(attendance, continuous, final, ScoreWeights.Default);
+
+    public decimal? CalculateCourseScore(decimal? attendance, decimal? continuous, decimal? final, ScoreWeights weights)
     {
-        if (attendance == null || continuous == null || final == null)
+        // A component is only required when it carries weight
+        if ((weights.Attendance > 0 && attendance == null)
+            || (weights.Continuous > 0 && continuous == null)
+            || (weights.Final > 0 && final == null))
         {
             return null;
         }
 
-        var roundedAttendance = RoundToNearestHalf(attendance.Value);
-        var roundedContinuous = RoundToNearestHalf(continuous.Value);
-        var roundedFinal = RoundToNearestHalf(final.Value);
+        var roundedAttendance = RoundToNearestHalf(attendance ?? 0m);
+        var roundedContinuous = RoundToNearestHalf(continuous ?? 0m);
+        var roundedFinal = RoundToNearestHalf(final ?? 0m);
 
-        var courseScore = roundedAttendance * 0.1m + roundedContinuous * 0.3m + roundedFinal * 0.6m;
-        
+        var courseScore = (roundedAttendance * weights.Attendance
+            + roundedContinuous * weights.Continuous
+            + roundedFinal * weights.Final) / 100m;
+
         return Math.Round(courseScore, 1, MidpointRounding.AwayFromZero);
+    }
+
+    public void ApplyCourseResult(Score score, ScoreWeights weights)
+    {
+        score.CourseScore = CalculateCourseScore(score.AttendanceScore, score.ContinuousScore, score.FinalExamScore, weights);
+
+        if (score.CourseScore.HasValue)
+        {
+            var gradeRes = MapToGradeResult(score.CourseScore.Value);
+            score.LetterGrade = gradeRes.LetterGrade;
+            score.Gpa4Value = gradeRes.Gpa4Value;
+            score.AcademicClassification = gradeRes.AcademicClassification;
+            score.IsPass = gradeRes.IsPass;
+        }
+        else
+        {
+            score.LetterGrade = null;
+            score.Gpa4Value = null;
+            score.AcademicClassification = null;
+            score.IsPass = null;
+        }
     }
 
     public GradeResult MapToGradeResult(decimal courseScore, GradeScale? gradeScale = null)
@@ -58,7 +87,7 @@ public class GpaCalculator : IGpaCalculator
     public decimal? CalculateGpa10(IEnumerable<Course> courses)
     {
         var gradedCourses = courses
-            .Where(c => c.Score != null && c.Score.CourseScore.HasValue)
+            .Where(c => c.CountsTowardGpa)
             .ToList();
 
         if (gradedCourses.Count == 0)
@@ -86,7 +115,7 @@ public class GpaCalculator : IGpaCalculator
     public decimal? CalculateGpa4(IEnumerable<Course> courses)
     {
         var gradedCourses = courses
-            .Where(c => c.Score != null && c.Score.Gpa4Value.HasValue)
+            .Where(c => !c.ExcludeFromGpa && c.Score != null && c.Score.Gpa4Value.HasValue)
             .ToList();
 
         if (gradedCourses.Count == 0)
@@ -127,6 +156,113 @@ public class GpaCalculator : IGpaCalculator
         }
 
         return result;
+    }
+
+    public GpaAggregate CalculateAggregate(IEnumerable<AcademicYear> academicYears)
+    {
+        var totals = SumTotals(academicYears.ToList());
+
+        return new GpaAggregate(
+            Average(totals.Gpa10Weight, totals.GradedCredits),
+            Average(totals.Gpa4Weight, totals.GradedCredits),
+            totals.GradedCredits,
+            totals.TotalCredits,
+            totals.PassedCredits,
+            totals.FailedCredits);
+    }
+
+    public IReadOnlyList<RetakeImpact> RankRetakeImpact(IEnumerable<AcademicYear> academicYears, decimal targetScore)
+    {
+        var totals = SumTotals(academicYears.ToList());
+        if (totals.GradedCredits == 0)
+        {
+            return Array.Empty<RetakeImpact>();
+        }
+
+        var target = MapToGradeResult(targetScore);
+
+        // Replacing one course's best score s by the target t changes the weighted sums by (t - s) * credits;
+        // graded credits stay the same because the course is already graded
+        return totals.BestAttempts
+            .Where(c => c.CountsTowardGpa && c.Score!.CourseScore!.Value < targetScore)
+            .Select(c =>
+            {
+                var score = c.Score!;
+                var newGpa10 = Average(totals.Gpa10Weight + (targetScore - score.CourseScore!.Value) * c.Credits, totals.GradedCredits)!.Value;
+                var newGpa4 = Average(totals.Gpa4Weight + (target.Gpa4Value - (score.Gpa4Value ?? 0m)) * c.Credits, totals.GradedCredits)!.Value;
+
+                return new RetakeImpact(
+                    c.Id,
+                    c.CourseCode,
+                    c.CourseName,
+                    c.Credits,
+                    score.CourseScore.Value,
+                    score.LetterGrade,
+                    score.IsPass == false,
+                    newGpa10,
+                    newGpa10 - Average(totals.Gpa10Weight, totals.GradedCredits)!.Value,
+                    newGpa4,
+                    newGpa4 - Average(totals.Gpa4Weight, totals.GradedCredits)!.Value);
+            })
+            .OrderByDescending(r => r.Gpa10Gain)
+            .ThenByDescending(r => r.IsFailed)
+            .ThenBy(r => r.CurrentScore)
+            .ToList();
+    }
+
+    private static decimal? Average(decimal weight, int credits)
+        => credits > 0 ? Math.Round(weight / credits, 2, MidpointRounding.AwayFromZero) : null;
+
+    private sealed record Totals(
+        List<Course> BestAttempts,
+        decimal Gpa10Weight,
+        decimal Gpa4Weight,
+        int GradedCredits,
+        int TotalCredits,
+        int PassedCredits,
+        int FailedCredits);
+
+    private Totals SumTotals(List<AcademicYear> years)
+    {
+
+        // Detailed courses only come from years/semesters that are not imported
+        var detailedCourses = years
+            .Where(ay => !ay.IsImported)
+            .SelectMany(ay => ay.Semesters)
+            .Where(s => !s.IsImported)
+            .SelectMany(s => s.Courses)
+            .ToList();
+
+        var bestAttempts = FilterBestAttempts(detailedCourses).ToList();
+        var graded = bestAttempts.Where(c => c.CountsTowardGpa).ToList();
+
+        decimal gpa10Weight = graded.Sum(c => c.Score!.CourseScore!.Value * c.Credits);
+        decimal gpa4Weight = graded.Sum(c => (c.Score!.Gpa4Value ?? 0m) * c.Credits);
+        int gradedCredits = graded.Sum(c => c.Credits);
+        int totalCredits = bestAttempts.Sum(c => c.Credits);
+        int passedCredits = bestAttempts.Where(c => c.Score != null && c.Score.IsPass == true).Sum(c => c.Credits);
+        int failedCredits = bestAttempts.Where(c => c.Score != null && c.Score.IsPass == false).Sum(c => c.Credits);
+
+        // Imported years count as a whole; imported semesters only when their year is not imported (no double counting)
+        var importedTotals = years
+            .Where(ay => ay.IsImported)
+            .Select(ay => (ay.ImportedCredits, ay.ImportedGpa10, ay.ImportedGpa4))
+            .Concat(years
+                .Where(ay => !ay.IsImported)
+                .SelectMany(ay => ay.Semesters)
+                .Where(s => s.IsImported)
+                .Select(s => (s.ImportedCredits, s.ImportedGpa10, s.ImportedGpa4)));
+
+        foreach (var (credits, importedGpa10, importedGpa4) in importedTotals)
+        {
+            gpa10Weight += importedGpa10 * credits;
+            gpa4Weight += importedGpa4 * credits;
+            gradedCredits += credits;
+            totalCredits += credits;
+            passedCredits += credits;
+        }
+
+        return new Totals(bestAttempts, gpa10Weight, gpa4Weight, gradedCredits, totalCredits, passedCredits, failedCredits);
     }
 
     private decimal RoundToNearestHalf(decimal value)

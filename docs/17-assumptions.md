@@ -33,7 +33,7 @@ This document details the core planning assumptions made during the requirements
 ---
 
 ### 2.3 Business & Academic Rules Assumptions
-1.  **Standard Weight Distribution**: We assume the grading formula `CourseScore = Attendance * 0.1 + Continuous * 0.3 + Final * 0.6` applies broadly to all courses. If a specific course uses a different weight structure (e.g. 20% Attendance, 80% Final), the user must normalize their scores to fit this scale, or wait for the Phase 2 custom grading scale expansion.
+1.  **Weight Distribution**: The default grading formula is `CourseScore = Attendance * 0.1 + Continuous * 0.3 + Final * 0.6`. Each course can override it with its own percentage weights (`AttendanceWeight` / `ContinuousWeight` / `FinalWeight`, adding up to 100); a component with weight 0 is not required. Courses flagged `ExcludeFromGpa` (Physical Education, National Defense, certificates) are left out of every GPA but their credits still count towards graduation when passed.
 2.  **Credit Integer Constraint**: We assume course credits are always positive integers (1 to 6). Decimal credits (e.g., 1.5 credits) are assumed not to exist in the target student population.
 3.  **Single Active Goal**: We assume a student only needs to track one target cumulative GPA goal at a time. Multi-goal tracking (e.g., separating scholarship goals from graduation goals) is not supported in the MVP.
 

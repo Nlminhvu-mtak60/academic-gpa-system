@@ -20,6 +20,7 @@ import {
   Info
 } from 'lucide-react';
 import { ExportPanel } from '../components/ExportPanel';
+import { exportApi } from '../api/privacyApi';
 
 export const GpaPage: React.FC = () => {
   const { t, language } = useLanguage();
@@ -235,31 +236,19 @@ export const GpaPage: React.FC = () => {
   const hasAcademicRecords = academicYears.length > 0;
 
   const handleExportPdf = async () => {
-    // Call backend API for PDF export
-    const response = await fetch('http://localhost:5000/api/v1/export/pdf', {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-    });
-    if (!response.ok) throw new Error('Không thể xuất PDF từ máy chủ.');
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GPA_Report.pdf`;
-    a.click();
+    try {
+      await exportApi.downloadPdf();
+    } catch {
+      throw new Error('Không thể xuất PDF từ máy chủ.');
+    }
   };
 
   const handleExportExcel = async () => {
-    // Call backend API for Excel export
-    const response = await fetch('http://localhost:5000/api/v1/export/excel', {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-    });
-    if (!response.ok) throw new Error('Không thể xuất Excel từ máy chủ.');
-    const blob = await response.blob();
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `GPA_Report.xlsx`;
-    a.click();
+    try {
+      await exportApi.downloadExcel();
+    } catch {
+      throw new Error('Không thể xuất Excel từ máy chủ.');
+    }
   };
 
   return (
@@ -443,7 +432,7 @@ export const GpaPage: React.FC = () => {
                     {/* GPA 4-scale */}
                     <div>
                       <span className="text-xs text-gray-400 font-medium uppercase tracking-wider">{t('gpa.average4')}</span>
-                      <p className="text-xl font-bold text-gray-850 dark:text-gray-200 mt-0.5">
+                      <p className="text-xl font-bold text-gray-800 dark:text-gray-200 mt-0.5">
                         {formatGpa(selectedYearGpa?.gpa4)}
                       </p>
                     </div>
@@ -452,11 +441,11 @@ export const GpaPage: React.FC = () => {
                     <div className="grid grid-cols-2 gap-3.5 pt-4 border-t border-gray-100 dark:border-gray-800">
                       <div>
                         <span className="text-xs text-green-500 font-bold block">{t('gpa.passedCredits')}</span>
-                        <span className="text-lg font-bold text-gray-850 dark:text-gray-200">{selectedYearGpa?.passedCredits || 0}</span>
+                        <span className="text-lg font-bold text-gray-800 dark:text-gray-200">{selectedYearGpa?.passedCredits || 0}</span>
                       </div>
                       <div>
                         <span className="text-xs text-red-500 font-bold block">{t('gpa.failedCredits')}</span>
-                        <span className="text-lg font-bold text-gray-850 dark:text-gray-200">{selectedYearGpa?.failedCredits || 0}</span>
+                        <span className="text-lg font-bold text-gray-800 dark:text-gray-200">{selectedYearGpa?.failedCredits || 0}</span>
                       </div>
                     </div>
 
@@ -487,7 +476,7 @@ export const GpaPage: React.FC = () => {
                           {/* Accordion Trigger Header */}
                           <div
                             onClick={() => toggleSemester(sem.id)}
-                            className="flex items-center justify-between p-5 cursor-pointer select-none hover:bg-gray-50/50 dark:hover:bg-gray-850/50 transition-colors"
+                            className="flex items-center justify-between p-5 cursor-pointer select-none hover:bg-gray-50/50 dark:hover:bg-gray-800/50 transition-colors"
                           >
                             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                               <h4 className="font-extrabold text-gray-900 dark:text-white text-base">
@@ -515,7 +504,7 @@ export const GpaPage: React.FC = () => {
 
                           {/* Accordion Collapsible Panel */}
                           {isExpanded && (
-                            <div className="border-t border-gray-150 dark:border-gray-800/80 bg-gray-50/30 dark:bg-gray-950/20 p-5 animate-in slide-in-from-top-2 duration-200">
+                            <div className="border-t border-gray-100 dark:border-gray-800/80 bg-gray-50/30 dark:bg-gray-950/20 p-5 animate-in slide-in-from-top-2 duration-200">
                               {coursesList.length === 0 ? (
                                 <p className="text-center py-4 text-sm text-gray-500 dark:text-gray-400 italic">
                                   {t('courses.empty')}
@@ -525,7 +514,7 @@ export const GpaPage: React.FC = () => {
                                   {/* Responsive Courses Table */}
                                   <table className="w-full text-left text-sm border-collapse">
                                     <thead>
-                                      <tr className="bg-gray-50 dark:bg-gray-800 border-b border-gray-250 dark:border-gray-700/80 text-xs text-gray-500 dark:text-gray-400 font-bold uppercase select-none">
+                                      <tr className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700/80 text-xs text-gray-500 dark:text-gray-400 font-bold uppercase select-none">
                                         <th className="px-4 py-3.5">{t('courses.courseCode')}</th>
                                         <th className="px-4 py-3.5">{t('courses.courseName')}</th>
                                         <th className="px-4 py-3.5 text-center">{t('courses.credits')}</th>
@@ -535,12 +524,12 @@ export const GpaPage: React.FC = () => {
                                         <th className="px-4 py-3.5 text-center">{t('scores.status')}</th>
                                       </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-gray-150 dark:divide-gray-800/60">
+                                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
                                       {coursesList.map(c => {
                                         const score = c.score;
                                         
                                         return (
-                                          <tr key={c.id} className="hover:bg-gray-50/30 dark:hover:bg-gray-850/20 transition-colors">
+                                          <tr key={c.id} className="hover:bg-gray-50/30 dark:hover:bg-gray-800/20 transition-colors">
                                             <td className="px-4 py-3 font-semibold text-gray-700 dark:text-gray-300">
                                               {c.courseCode}
                                             </td>
@@ -554,7 +543,7 @@ export const GpaPage: React.FC = () => {
                                                 )}
                                               </div>
                                             </td>
-                                            <td className="px-4 py-3 text-center font-bold text-gray-800 dark:text-gray-250">
+                                            <td className="px-4 py-3 text-center font-bold text-gray-800 dark:text-gray-200">
                                               {c.credits}
                                             </td>
                                             <td className="px-4 py-3 text-center font-extrabold text-gray-900 dark:text-white">

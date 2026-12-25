@@ -5,9 +5,13 @@ import { studentApi } from '../api/studentApi';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
+import PrivacyDataSection from '../components/privacy/PrivacyDataSection';
+import { PetSettingsSection } from '../components/pet/PetSettingsSection';
+import { useOnboarding } from '../contexts/OnboardingContext';
 
 export const SettingsPage: React.FC = () => {
   const { t, language, setLanguage } = useLanguage();
+  const onboarding = useOnboarding();
   const { theme, setTheme } = useTheme();
   const { updateUser } = useAuth();
 
@@ -177,6 +181,10 @@ export const SettingsPage: React.FC = () => {
               <a href="#account-section" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 rounded-lg">
                 <Mail className="h-4 w-4" />
                 <span>{t('settings.account')}</span>
+              </a>
+              <a href="#pet-section" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 rounded-lg">
+                <span className="h-4 w-4 text-center leading-4">🦉</span>
+                <span>{language === 'vi' ? 'Trợ lý Cú' : 'Owl companion'}</span>
               </a>
               <a href="#privacy-section" className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800 rounded-lg">
                 <Shield className="h-4 w-4" />
@@ -513,121 +521,29 @@ export const SettingsPage: React.FC = () => {
             </form>
           </div>
 
-          {/* Privacy Settings Card */}
-          <div id="privacy-section" className="rounded-xl border border-red-200 dark:border-red-900/50 bg-white dark:bg-gray-900 shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-gray-100 dark:border-gray-800">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <Shield className="h-5 w-5 text-red-500" />
-                <span>Privacy & Data Management</span>
-              </h2>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Manage your personal data, export your information, or delete your account.
-              </p>
-            </div>
-
-            <div className="p-6 space-y-6">
-              {/* Export Data */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3 border-b border-gray-50 dark:border-gray-800/40">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    Export Personal Data
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Download a copy of all your data (JSON format).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const response = await fetch('http://localhost:5000/api/v1/privacy/data-export', {
-                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-                      });
-                      if (!response.ok) throw new Error();
-                      const blob = await response.blob();
-                      const url = window.URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `PersonalData_${new Date().toISOString().split('T')[0]}.json`;
-                      a.click();
-                    } catch (e) {
-                      alert('Error exporting data');
-                    }
-                  }}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium text-sm transition-colors whitespace-nowrap"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>Request Export</span>
-                </button>
+          {onboarding && (
+            <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">{language === 'vi' ? 'Hướng dẫn sử dụng' : 'Product tour'}</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {language === 'vi'
+                    ? 'Xem lại phần giới thiệu các tính năng, có ảnh minh hoạ và chú thích.'
+                    : 'Replay the feature walkthrough with annotated screenshots.'}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={onboarding.openTour}
+                className="shrink-0 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-medium text-sm transition-colors"
+              >
+                {language === 'vi' ? 'Xem lại hướng dẫn' : 'Replay tour'}
+              </button>
+            </section>
+          )}
 
-              {/* Delete Academic History */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3 border-b border-gray-50 dark:border-gray-800/40">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    Delete Academic History
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Permanently delete all years, semesters, courses, and scores. Your account will remain.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (window.confirm('Are you sure you want to delete all academic history? This action cannot be undone.')) {
-                      try {
-                        const response = await fetch('http://localhost:5000/api/v1/privacy/academic-history', {
-                          method: 'DELETE',
-                          headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-                        });
-                        if (response.ok) {
-                          alert('Academic history deleted successfully.');
-                          window.location.reload();
-                        }
-                      } catch (e) {}
-                    }
-                  }}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-950/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 font-medium text-sm transition-colors whitespace-nowrap"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  <span>Delete History</span>
-                </button>
-              </div>
+          <PetSettingsSection />
 
-              {/* Delete Account */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    Delete Account
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Permanently delete your account and all associated data.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (window.confirm('Are you absolutely sure you want to delete your account? This will erase all data completely.')) {
-                      try {
-                        const response = await fetch('http://localhost:5000/api/v1/privacy/account', {
-                          method: 'DELETE',
-                          headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-                        });
-                        if (response.ok) {
-                          localStorage.clear();
-                          window.location.href = '/login';
-                        }
-                      } catch (e) {}
-                    }
-                  }}
-                  className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium text-sm transition-colors whitespace-nowrap"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  <span>Delete Account</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <PrivacyDataSection />
         </div>
       </div>
     </div>

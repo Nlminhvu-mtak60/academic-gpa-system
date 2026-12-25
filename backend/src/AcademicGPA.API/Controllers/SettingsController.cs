@@ -41,6 +41,16 @@ public class SettingsController : ControllerBase
         return Ok(new ApiResponse(true, null, Message: "Email updated successfully."));
     }
 
+    /// <summary>
+    /// Marks the first-login product tour as finished (or skipped) so it is not shown again on any device.
+    /// </summary>
+    [HttpPost("onboarding/complete")]
+    public async Task<IActionResult> CompleteOnboarding()
+    {
+        await _mediator.Send(new CompleteOnboardingCommand());
+        return Ok(new ApiResponse(true, null, Message: "Onboarding completed."));
+    }
+
     private record ApiResponse(bool Success, object? Data, object? Errors = null, string? Message = null)
     {
         public DateTime Timestamp { get; } = DateTime.UtcNow;

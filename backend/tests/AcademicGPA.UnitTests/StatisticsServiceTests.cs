@@ -90,7 +90,7 @@ public class StatisticsServiceTests
         var statsService = new StatisticsService(context, gpaCalculator);
 
         // Act
-        var result = await statsService.GetGpaTrendAsync(userId, CancellationToken.None);
+        var result = await statsService.GetGpaTrendAsync(userId, null, CancellationToken.None);
 
         // Assert
         result.Should().HaveCount(2);
@@ -149,7 +149,7 @@ public class StatisticsServiceTests
         var statsService = new StatisticsService(context, gpaCalculator);
 
         // Act
-        var result = await statsService.GetGradeDistributionAsync(userId, CancellationToken.None);
+        var result = await statsService.GetGradeDistributionAsync(userId, null, CancellationToken.None);
 
         // Assert
         result.Aplus.Should().Be(1);
@@ -200,7 +200,7 @@ public class StatisticsServiceTests
         var statsService = new StatisticsService(context, gpaCalculator);
 
         // Act
-        var result = await statsService.GetCreditProgressAsync(userId, CancellationToken.None);
+        var result = await statsService.GetCreditProgressAsync(userId, null, CancellationToken.None);
 
         // Assert
         result.CompletedCredits.Should().Be(3);
@@ -251,7 +251,7 @@ public class StatisticsServiceTests
         var statsService = new StatisticsService(context, gpaCalculator);
 
         // Act
-        var result = await statsService.GetStrengthsWeaknessesAsync(userId, CancellationToken.None);
+        var result = await statsService.GetStrengthsWeaknessesAsync(userId, null, CancellationToken.None);
 
         // Assert
         result.StrongestCourses.Should().HaveCount(2);

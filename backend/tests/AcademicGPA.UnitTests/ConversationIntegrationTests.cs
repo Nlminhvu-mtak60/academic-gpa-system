@@ -33,7 +33,7 @@ public class ConversationIntegrationTests : IntegrationTestBase
                 It.IsAny<string>(),
                 It.IsAny<AiServiceAcademicContextDto>(),
                 It.IsAny<IEnumerable<AiServiceChatMessageDto>>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<AiChatOptions>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AiServiceResponseDto("Mocked AI advice response.", 100, "mock-gpt"));
     }
 
@@ -87,7 +87,7 @@ public class ConversationIntegrationTests : IntegrationTestBase
         Context.Conversations.Add(conversation);
         await Context.SaveChangesAsync();
 
-        var handler = new SendMessageCommandHandler(Context, MockCurrentUserService.Object, _mockAiClient.Object, _gpaCalculator);
+        var handler = new SendMessageCommandHandler(Context, MockCurrentUserService.Object, _mockAiClient.Object, _gpaCalculator, Mock.Of<IConsentService>());
 
         // Act
         var act = () => handler.Handle(new SendMessageCommand(conversation.Id, "Hello"), CancellationToken.None);
@@ -123,7 +123,7 @@ public class ConversationIntegrationTests : IntegrationTestBase
         }
         await Context.SaveChangesAsync();
 
-        var handler = new SendMessageCommandHandler(Context, MockCurrentUserService.Object, _mockAiClient.Object, _gpaCalculator);
+        var handler = new SendMessageCommandHandler(Context, MockCurrentUserService.Object, _mockAiClient.Object, _gpaCalculator, Mock.Of<IConsentService>());
 
         // Act
         var act = () => handler.Handle(new SendMessageCommand(conversation.Id, "21st Message"), CancellationToken.None);

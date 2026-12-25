@@ -12,6 +12,8 @@ interface User {
   preferredLanguage: string;
   preferredTheme: string;
   forcePasswordChange?: boolean;
+  /** New account that has not finished the first-login tour yet. */
+  needsOnboarding?: boolean;
 }
 
 interface AuthContextType {
@@ -19,7 +21,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: Record<string, string>) => Promise<User>;
-  register: (data: Record<string, string>) => Promise<void>;
+  register: (data: Record<string, string | boolean>) => Promise<void>;
   logout: () => Promise<void>;
   googleLogin: (idToken: string) => Promise<User>;
   updateUser: (updatedUser: Partial<User>) => void;
@@ -46,7 +48,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return response.data.user;
   };
 
-  const register = async (data: Record<string, string>) => {
+  const register = async (data: Record<string, string | boolean>) => {
     const response = await authApi.register(data);
     handleAuthResponse(response.data);
   };

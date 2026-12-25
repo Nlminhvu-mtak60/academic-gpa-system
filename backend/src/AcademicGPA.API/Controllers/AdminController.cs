@@ -153,18 +153,20 @@ public class AdminController : ControllerBase
         return Ok(new ApiResponse(true, new { result.Items, result.TotalCount }));
     }
 
+    /// <summary>
+    /// Bulk import of raw rows (including password hashes and roles). Development tooling only:
+    /// it is not reachable in other environments.
+    /// </summary>
     [HttpPost("sync-local-data")]
-    public async Task<IActionResult> SyncLocalData([FromBody] SyncDataCommand command)
+    public async Task<IActionResult> SyncLocalData([FromBody] SyncDataCommand command, [FromServices] IWebHostEnvironment environment)
     {
-        try
+        if (!environment.IsDevelopment())
         {
-            var result = await _mediator.Send(command);
-            return Ok(new ApiResponse(true, result, null, "Local data synchronized successfully to Production."));
+            return NotFound();
         }
-        catch (Exception ex)
-        {
-            return BadRequest(new ApiResponse(false, null, ex.ToString(), ex.Message));
-        }
+
+        var result = await _mediator.Send(command);
+        return Ok(new ApiResponse(true, result, null, "Local data synchronized successfully."));
     }
 
     private record ApiResponse(bool Success, object? Data, object? Errors = null, string? Message = null)

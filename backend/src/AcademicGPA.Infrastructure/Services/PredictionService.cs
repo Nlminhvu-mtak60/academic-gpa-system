@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using AcademicGPA.Application.Common.Interfaces;
 using AcademicGPA.Application.Features.Prediction.DTOs;
+using AcademicGPA.Domain.ValueObjects;
 
 namespace AcademicGPA.Infrastructure.Services;
 
@@ -26,7 +27,7 @@ public class PredictionService : IPredictionService
     };
 
     /// <inheritdoc />
-    public FinalScorePredictionDto PredictFinalScore(decimal attendanceScore, decimal continuousScore, string targetGrade)
+    public FinalScorePredictionDto PredictFinalScore(decimal attendanceScore, decimal continuousScore, string targetGrade, ScoreWeights? weights = null)
     {
         // Find the target score threshold for the requested grade
         decimal targetScoreThreshold = 0m;
@@ -39,7 +40,7 @@ public class PredictionService : IPredictionService
             }
         }
 
-        var (requiredFinal, feasibility) = CalculateRequiredFinal(attendanceScore, continuousScore, targetScoreThreshold);
+        var (requiredFinal, feasibility) = CalculateRequiredFinal(attendanceScore, continuousScore, targetScoreThreshold, weights ?? ScoreWeights.Default);
 
         string advice = feasibility switch
         {
@@ -60,13 +61,13 @@ public class PredictionService : IPredictionService
     }
 
     /// <inheritdoc />
-    public List<ScenarioPredictionDto> PredictAllScenarios(decimal attendanceScore, decimal continuousScore)
+    public List<ScenarioPredictionDto> PredictAllScenarios(decimal attendanceScore, decimal continuousScore, ScoreWeights? weights = null)
     {
         var results = new List<ScenarioPredictionDto>();
 
         foreach (var (grade, minScore) in GradeThresholds)
         {
-            var (requiredFinal, feasibility) = CalculateRequiredFinal(attendanceScore, continuousScore, minScore);
+            var (requiredFinal, feasibility) = CalculateRequiredFinal(attendanceScore, continuousScore, minScore, weights ?? ScoreWeights.Default);
             results.Add(new ScenarioPredictionDto(grade, requiredFinal, feasibility));
         }
 
@@ -75,29 +76,31 @@ public class PredictionService : IPredictionService
 
     /// <summary>
     /// Calculates required Final Exam score using BR-PREDICT-001:
-    /// RequiredFinal = (TargetScore - RoundedA×0.1 - RoundedC×0.3) / 0.6
-    /// Result rounded to nearest 0.5 per BR-CALC-003.
+    /// The smallest Final Exam score on the 0.5 grid whose course score
+    /// (RoundedA×wA + RoundedC×wC + Final×wF) / 100, rounded to 1 decimal, reaches the target.
+    /// Rounding the raw requirement to the nearest 0.5 could fall short of the target, so the grid is searched instead.
     /// </summary>
     private static (decimal RequiredFinal, string Feasibility) CalculateRequiredFinal(
-        decimal attendance, decimal continuous, decimal targetScore)
+        decimal attendance, decimal continuous, decimal targetScore, ScoreWeights weights)
     {
         var roundedA = RoundToNearestHalf(attendance);
         var roundedC = RoundToNearestHalf(continuous);
 
-        var rawRequired = (targetScore - roundedA * 0.1m - roundedC * 0.3m) / 0.6m;
-        var roundedRequired = RoundToNearestHalf(rawRequired);
-
-        if (roundedRequired > 10.0m)
+        for (var final = 0.0m; final <= 10.0m; final += 0.5m)
         {
-            return (roundedRequired, "Impossible");
+            var courseScore = Math.Round(
+                (roundedA * weights.Attendance + roundedC * weights.Continuous + final * weights.Final) / 100m,
+                1, MidpointRounding.AwayFromZero);
+
+            if (courseScore >= targetScore)
+            {
+                return final == 0.0m ? (0.0m, "Guaranteed") : (final, "Achievable");
+            }
         }
 
-        if (roundedRequired <= 0.0m)
-        {
-            return (0.0m, "Guaranteed");
-        }
-
-        return (roundedRequired, "Achievable");
+        // Report the (unreachable) requirement above the scale
+        var rawRequired = (targetScore * 100m - roundedA * weights.Attendance - roundedC * weights.Continuous) / weights.Final;
+        return (Math.Max(10.5m, Math.Ceiling(rawRequired * 2) / 2), "Impossible");
     }
 
     /// <summary>

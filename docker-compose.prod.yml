@@ -8,7 +8,7 @@ services:
     environment:
       - POSTGRES_DB=AcademicGPA
       - POSTGRES_USER=${DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-YourSecurePassword123!}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +26,10 @@ services:
     container_name: gpa-ai-service-prod
     restart: unless-stopped
     environment:
-      - AI_SERVICE_API_KEY=${AI_SERVICE_API_KEY:-SuperSecretAiAdvisorApiKey123!}
+      - AI_SERVICE_API_KEY=${AI_SERVICE_API_KEY:?AI_SERVICE_API_KEY is required}
+      - APP_ENV=production
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 15s
@@ -42,17 +45,29 @@ services:
     container_name: gpa-backend-prod
     restart: unless-stopped
     environment:
-      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=AcademicGPA;Username=${DB_USER:-postgres};Password=${DB_PASSWORD:-YourSecurePassword123!}
+      - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=AcademicGPA;Username=${DB_USER:-postgres};Password=${DB_PASSWORD:?DB_PASSWORD is required}
       - AiService__BaseUrl=http://ai-service:8000
-      - AiService__ApiKey=${AI_SERVICE_API_KEY:-SuperSecretAiAdvisorApiKey123!}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - AiService__ApiKey=${AI_SERVICE_API_KEY:?AI_SERVICE_API_KEY is required}
       - ApplyMigrationsOnStartup=true
-      - Jwt__Secret=${JWT_SECRET:-SuperSecretKeyEnsure32CharactersLongAndSecureForSigning!}
+      - Jwt__Secret=${JWT_SECRET:?JWT_SECRET is required}
       - Jwt__Issuer=${JWT_ISSUER:-gpa-api-server}
       - Jwt__Audience=${JWT_AUDIENCE:-gpa-client-app}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
+      - App__FrontendBaseUrl=${FRONTEND_BASE_URL:-http://localhost}
+      - SeedAdmin__Email=${SEED_ADMIN_EMAIL:-}
+      - SeedAdmin__Password=${SEED_ADMIN_PASSWORD:-}
+      - Google__ClientId=${GOOGLE_CLIENT_ID:-}
+      - Smtp__Host=${SMTP_HOST:-}
+      - Smtp__Port=${SMTP_PORT:-587}
+      - Smtp__Username=${SMTP_USERNAME:-}
+      - Smtp__Password=${SMTP_PASSWORD:-}
+      - Smtp__From=${SMTP_FROM:-}
+      - Storage__AvatarDirectory=/app/data/avatars
       - PORT=10000
     volumes:
       - backend_logs:/app/logs
+      - avatar_data:/app/data/avatars
     depends_on:
       db:
         condition: service_healthy
@@ -77,6 +92,7 @@ services:
 volumes:
   postgres_prod_data:
   backend_logs:
+  avatar_data:
 
 networks:
   gpa-network:

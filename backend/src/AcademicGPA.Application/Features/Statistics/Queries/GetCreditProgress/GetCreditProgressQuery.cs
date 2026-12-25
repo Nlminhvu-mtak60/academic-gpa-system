@@ -10,7 +10,7 @@ namespace AcademicGPA.Application.Features.Statistics.Queries.GetCreditProgress;
 /// <summary>
 /// Query to retrieve credit completion progress statistics.
 /// </summary>
-public record GetCreditProgressQuery : IRequest<CreditProgressDto>;
+public record GetCreditProgressQuery(Guid? AcademicYearId = null) : IRequest<CreditProgressDto>;
 
 public class GetCreditProgressQueryHandler : IRequestHandler<GetCreditProgressQuery, CreditProgressDto>
 {
@@ -33,6 +33,6 @@ public class GetCreditProgressQueryHandler : IRequestHandler<GetCreditProgressQu
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
-        return await _statisticsService.GetCreditProgressAsync(userId, cancellationToken);
+        return await _statisticsService.GetCreditProgressAsync(userId, request.AcademicYearId, cancellationToken);
     }
 }

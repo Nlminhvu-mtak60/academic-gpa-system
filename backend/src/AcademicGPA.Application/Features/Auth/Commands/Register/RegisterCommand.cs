@@ -116,7 +116,8 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthRespo
             user.AvatarUrl,
             user.PreferredLanguage,
             user.PreferredTheme,
-            user.ForcePasswordChange
+            user.ForcePasswordChange,
+            user.OnboardingCompletedAt == null
         );
 
         return new AuthResponseDto(accessToken, refreshToken.Token, userDto);

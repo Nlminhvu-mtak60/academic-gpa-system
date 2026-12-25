@@ -95,7 +95,7 @@ public class UpdateScoresCommandHandler : IRequestHandler<UpdateScoresCommand, S
 
         // Calculate old cumulative GPA for milestone/goal tracking (In-memory)
         var oldBestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var oldGradedBestAttempts = oldBestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var oldGradedBestAttempts = oldBestAttempts.Where(c => c.CountsTowardGpa).ToList();
         var oldGpa10 = _gpaCalculator.CalculateGpa10(oldGradedBestAttempts);
 
         // 4. Round inputs to nearest 0.5 if provided
@@ -146,27 +146,8 @@ public class UpdateScoresCommandHandler : IRequestHandler<UpdateScoresCommand, S
         scoreEntity.ContinuousScore = roundedContinuous;
         scoreEntity.FinalExamScore = roundedFinal;
 
-        // 8. Calculate course results if all components are present
-        if (roundedAttendance.HasValue && roundedContinuous.HasValue && roundedFinal.HasValue)
-        {
-            scoreEntity.CourseScore = _gpaCalculator.CalculateCourseScore(roundedAttendance, roundedContinuous, roundedFinal);
-            if (scoreEntity.CourseScore.HasValue)
-            {
-                var gradeRes = _gpaCalculator.MapToGradeResult(scoreEntity.CourseScore.Value);
-                scoreEntity.LetterGrade = gradeRes.LetterGrade;
-                scoreEntity.Gpa4Value = gradeRes.Gpa4Value;
-                scoreEntity.AcademicClassification = gradeRes.AcademicClassification;
-                scoreEntity.IsPass = gradeRes.IsPass;
-            }
-        }
-        else
-        {
-            scoreEntity.CourseScore = null;
-            scoreEntity.LetterGrade = null;
-            scoreEntity.Gpa4Value = null;
-            scoreEntity.AcademicClassification = null;
-            scoreEntity.IsPass = null;
-        }
+        // 8. Calculate course results once every weighted component is present
+        _gpaCalculator.ApplyCourseResult(scoreEntity, course.Weights);
 
         scoreEntity.UpdatedAt = DateTime.UtcNow;
 
@@ -201,7 +182,7 @@ public class UpdateScoresCommandHandler : IRequestHandler<UpdateScoresCommand, S
 
         // 11. Calculate new GPA in-memory and check milestones / goals
         var newBestAttempts = _gpaCalculator.FilterBestAttempts(allCourses).ToList();
-        var newGradedBestAttempts = newBestAttempts.Where(c => c.Score != null && c.Score.CourseScore.HasValue).ToList();
+        var newGradedBestAttempts = newBestAttempts.Where(c => c.CountsTowardGpa).ToList();
         var newGpa10 = _gpaCalculator.CalculateGpa10(newGradedBestAttempts);
 
         // Check milestones

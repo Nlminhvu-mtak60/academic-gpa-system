@@ -5,6 +5,7 @@ import { goalApi, GoalDto, RequiredGpaDto, SimulationResultDto } from '../api/go
 import { academicYearApi } from '../api/academicYearApi';
 import { semesterApi } from '../api/semesterApi';
 import { courseApi, CourseDto } from '../api/courseApi';
+import { RetakeSuggestions } from '../components/goals/RetakeSuggestions';
 import {
   Target,
   Sparkles,
@@ -30,8 +31,8 @@ import {
 export const GoalPlannerPage: React.FC = () => {
   const { t, language } = useLanguage();
 
-  // Active Tab: 'prediction' | 'goals' | 'simulation'
-  const [activeTab, setActiveTab] = useState<'prediction' | 'goals' | 'simulation'>('prediction');
+  // Active Tab: 'prediction' | 'goals' | 'simulation' | 'retake'
+  const [activeTab, setActiveTab] = useState<'prediction' | 'goals' | 'simulation' | 'retake'>('prediction');
 
   // Loading & Error States
   const [loading, setLoading] = useState(false);
@@ -366,13 +367,13 @@ export const GoalPlannerPage: React.FC = () => {
       </div>
 
       {/* Tabs Controller */}
-      <div className="flex border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 rounded-2xl gap-2 shadow-sm">
+      <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 rounded-2xl gap-2 shadow-sm">
         <button
           onClick={() => setActiveTab('prediction')}
           className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
             activeTab === 'prediction'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
-              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-850'
+              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
           }`}
         >
           <Calculator className="h-4.5 w-4.5" />
@@ -384,7 +385,7 @@ export const GoalPlannerPage: React.FC = () => {
           className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
             activeTab === 'goals'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
-              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-850'
+              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
           }`}
         >
           <Compass className="h-4.5 w-4.5" />
@@ -396,11 +397,23 @@ export const GoalPlannerPage: React.FC = () => {
           className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
             activeTab === 'simulation'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
-              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-850'
+              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
           }`}
         >
           <TrendingUp className="h-4.5 w-4.5" />
           <span>{language === 'vi' ? 'Giả Lập Điểm Số' : 'What-If Simulation'}</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('retake')}
+          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
+            activeTab === 'retake'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
+              : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
+          }`}
+        >
+          <RotateCcw className="h-4.5 w-4.5" />
+          <span>{language === 'vi' ? 'Học Cải Thiện' : 'Retake Planner'}</span>
         </button>
       </div>
 
@@ -489,7 +502,7 @@ export const GoalPlannerPage: React.FC = () => {
                     setTargetGrade(e.target.value);
                     setCustomTargetScore('');
                   }}
-                  className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-850 p-3 rounded-2xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-800 p-3 rounded-2xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="A+">A+ (≥ 9.0)</option>
                   <option value="A">A (≥ 8.5)</option>
@@ -516,7 +529,7 @@ export const GoalPlannerPage: React.FC = () => {
                 <button
                   onClick={handleShowScenarios}
                   disabled={loadingPrediction}
-                  className="w-full py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 dark:active:bg-gray-650 text-gray-850 dark:text-gray-200 font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 active:bg-gray-300 dark:bg-gray-800 dark:hover:bg-gray-700 dark:active:bg-gray-600 text-gray-800 dark:text-gray-200 font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <span>{language === 'vi' ? 'Mô Phỏng Tất Cả Học Lực' : 'View All Grade Scenarios'}</span>
                 </button>
@@ -566,7 +579,7 @@ export const GoalPlannerPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-indigo-500/10 text-indigo-750 dark:text-indigo-300 text-xs leading-relaxed font-medium">
+                  <div className="p-4 rounded-2xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs leading-relaxed font-medium">
                     💡 <strong>{language === 'vi' ? 'Lời khuyên học tập:' : 'Academic Advice:'}</strong> {predictionResult.advice}
                   </div>
                 </div>
@@ -583,15 +596,15 @@ export const GoalPlannerPage: React.FC = () => {
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm border-collapse">
                       <thead>
-                        <tr className="border-b border-gray-100 dark:border-gray-850 text-xs text-gray-400 font-bold uppercase select-none">
+                        <tr className="border-b border-gray-100 dark:border-gray-800 text-xs text-gray-400 font-bold uppercase select-none">
                           <th className="py-3">{language === 'vi' ? 'Bậc học lực' : 'Target Grade'}</th>
                           <th className="py-3 text-center">{language === 'vi' ? 'Điểm thi tối thiểu cần đạt' : 'Required Final Score'}</th>
                           <th className="py-3 text-center">{language === 'vi' ? 'Mức độ khả thi' : 'Feasibility'}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-50 dark:divide-gray-850/50">
+                      <tbody className="divide-y divide-gray-50 dark:divide-gray-800/50">
                         {scenarios.map((sc, idx) => (
-                          <tr key={idx} className="hover:bg-gray-50/10 dark:hover:bg-gray-850/10 transition-colors">
+                          <tr key={idx} className="hover:bg-gray-50/10 dark:hover:bg-gray-800/10 transition-colors">
                             <td className="py-3.5">
                               <span className="font-extrabold text-lg text-indigo-600 dark:text-indigo-400">{sc.targetGrade}</span>
                             </td>
@@ -655,7 +668,7 @@ export const GoalPlannerPage: React.FC = () => {
                       placeholder="e.g. 8.50"
                       value={targetGpaInput}
                       onChange={(e) => setTargetGpaInput(e.target.value)}
-                      className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-850 p-3.5 rounded-2xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-800 p-3.5 rounded-2xl font-bold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
@@ -669,7 +682,7 @@ export const GoalPlannerPage: React.FC = () => {
                       placeholder={language === 'vi' ? 'Nhập ghi chú...' : 'Enter your motivation or plans...'}
                       value={goalNotes}
                       onChange={(e) => setGoalNotes(e.target.value)}
-                      className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-850 p-3.5 rounded-2xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className="w-full bg-gray-50 border border-gray-200 dark:bg-gray-950 dark:border-gray-800 p-3.5 rounded-2xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
 
@@ -685,7 +698,7 @@ export const GoalPlannerPage: React.FC = () => {
               </div>
 
               {/* Active Goal Summary Card */}
-              <div className="bg-gradient-to-br from-indigo-500 via-indigo-650 to-indigo-800 text-white border border-indigo-500 rounded-3xl p-6 shadow-md relative overflow-hidden">
+              <div className="bg-gradient-to-br from-indigo-500 via-indigo-600 to-indigo-800 text-white border border-indigo-500 rounded-3xl p-6 shadow-md relative overflow-hidden">
                 <h3 className="text-base font-bold flex items-center gap-1.5 z-10 relative">
                   <Award className="h-5 w-5 text-yellow-400" />
                   {language === 'vi' ? 'Mục Tiêu Hiện Tại' : 'Current Active Goal'}
@@ -754,21 +767,21 @@ export const GoalPlannerPage: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-850">
+                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-800">
                         <p className="text-[10px] text-gray-400 font-bold uppercase">{language === 'vi' ? 'Mục tiêu' : 'Goal GPA'}</p>
                         <h4 className="text-xl font-black text-gray-950 dark:text-white mt-1">
                           {requiredGpa.targetCumulativeGpa10.toFixed(2)}
                         </h4>
                       </div>
 
-                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-850">
+                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-800">
                         <p className="text-[10px] text-gray-400 font-bold uppercase">{language === 'vi' ? 'Tích lũy hiện tại' : 'Current GPA'}</p>
                         <h4 className="text-xl font-black text-gray-950 dark:text-white mt-1">
                           {requiredGpa.currentCumulativeGpa10.toFixed(2)}
                         </h4>
                       </div>
 
-                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-850">
+                      <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-800">
                         <p className="text-[10px] text-gray-400 font-bold uppercase">{language === 'vi' ? 'Tín chỉ còn lại' : 'Credits Left'}</p>
                         <h4 className="text-xl font-black text-gray-950 dark:text-white mt-1">
                           {requiredGpa.creditsRemaining}
@@ -778,7 +791,7 @@ export const GoalPlannerPage: React.FC = () => {
 
                       <div className="bg-indigo-50 border border-indigo-100 dark:bg-indigo-950/20 dark:border-indigo-900/35 p-4 rounded-2xl">
                         <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase">{language === 'vi' ? 'GPA trung bình yêu cầu' : 'Avg GPA Needed'}</p>
-                        <h4 className="text-xl font-black text-indigo-650 dark:text-indigo-400 mt-1">
+                        <h4 className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                           {requiredGpa.requiredRemainingGpa10.toFixed(2)}
                         </h4>
                       </div>
@@ -809,7 +822,7 @@ export const GoalPlannerPage: React.FC = () => {
                     {language === 'vi' ? 'Chưa có lịch sử thiết lập mục tiêu nào.' : 'No goal history found.'}
                   </p>
                 ) : (
-                  <div className="divide-y divide-gray-50 dark:divide-gray-850/50 max-h-64 overflow-y-auto pr-1">
+                  <div className="divide-y divide-gray-50 dark:divide-gray-800/50 max-h-64 overflow-y-auto pr-1">
                     {goals.map((g) => (
                       <div key={g.id} className="py-3.5 flex justify-between items-center gap-3">
                         <div className="space-y-1">
@@ -901,7 +914,7 @@ export const GoalPlannerPage: React.FC = () => {
                   {currentSemesterCourses.map((course) => {
                     const sim = simulatedScores[course.id] || { attendance: 8, continuous: 8, final: 8 };
                     return (
-                      <div key={course.id} className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-850 space-y-4">
+                      <div key={course.id} className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-950 border border-gray-100 dark:border-gray-800 space-y-4">
                         <div className="flex justify-between items-start gap-2">
                           <div>
                             <h4 className="font-extrabold text-sm text-gray-900 dark:text-white">{course.courseName}</h4>
@@ -1009,7 +1022,7 @@ export const GoalPlannerPage: React.FC = () => {
                   <div className="space-y-6">
                     
                     {/* Simulated Semester GPA */}
-                    <div className="p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl border border-gray-100 dark:border-gray-850">
+                    <div className="p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl border border-gray-100 dark:border-gray-800">
                       <p className="text-xs text-gray-400 font-bold uppercase">{language === 'vi' ? 'GPA học kỳ dự kiến' : 'Projected Semester GPA'}</p>
                       <h4 className="text-3xl font-black text-gray-900 dark:text-white mt-1">
                         {formatGpa(simulationResult.simulatedSemesterGpa10)}
@@ -1020,7 +1033,7 @@ export const GoalPlannerPage: React.FC = () => {
                     </div>
 
                     {/* Simulated Cumulative GPA */}
-                    <div className="p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl border border-gray-100 dark:border-gray-850">
+                    <div className="p-4 bg-gray-50 dark:bg-gray-950 rounded-2xl border border-gray-100 dark:border-gray-800">
                       <p className="text-xs text-gray-400 font-bold uppercase">{language === 'vi' ? 'GPA tích lũy dự kiến' : 'Projected Cumulative GPA'}</p>
                       <h4 className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                         {formatGpa(simulationResult.simulatedCumulativeGpa10)}
@@ -1034,8 +1047,8 @@ export const GoalPlannerPage: React.FC = () => {
                     {simulationResult.targetVariance !== null && (
                       <div className={`p-4 rounded-2xl text-xs flex justify-between items-center ${
                         simulationResult.targetVariance >= 0
-                          ? 'bg-green-500/10 border border-green-500/20 text-green-750 dark:text-green-400'
-                          : 'bg-amber-500/10 border border-amber-500/20 text-amber-750 dark:text-amber-400'
+                          ? 'bg-green-500/10 border border-green-500/20 text-green-700 dark:text-green-400'
+                          : 'bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400'
                       }`}>
                         <div className="space-y-0.5">
                           <p className="font-bold">{language === 'vi' ? 'Độ lệch mục tiêu' : 'Variance from Target Goal'}</p>
@@ -1060,7 +1073,7 @@ export const GoalPlannerPage: React.FC = () => {
               </div>
 
               {/* Notice simulation disclaimer */}
-              <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-850 text-[10px] text-gray-400 leading-relaxed">
+              <div className="bg-gray-50 dark:bg-gray-950 p-4 rounded-2xl border border-gray-100 dark:border-gray-800 text-[10px] text-gray-400 leading-relaxed">
                 📢 <strong>Note:</strong> What-if calculations are simulated in-memory and will **not** modify your permanent academic database.
               </div>
 
@@ -1068,6 +1081,8 @@ export const GoalPlannerPage: React.FC = () => {
 
           </div>
         )}
+
+        {activeTab === 'retake' && <RetakeSuggestions language={language} />}
 
       </div>
 

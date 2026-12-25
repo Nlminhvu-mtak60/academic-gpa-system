@@ -14,18 +14,19 @@ public interface IAiAdvisorServiceClient
     /// Sends chat logs, student context, and message history to the AI Advisor service.
     /// </summary>
     Task<AiServiceResponseDto> GetChatResponseAsync(
-        string message, 
-        string language, 
-        AiServiceAcademicContextDto context, 
-        IEnumerable<AiServiceChatMessageDto> history, 
+        string message,
+        string language,
+        AiServiceAcademicContextDto context,
+        IEnumerable<AiServiceChatMessageDto> history,
+        AiChatOptions options,
         CancellationToken cancellationToken);
 
     /// <summary>
     /// Evaluates target Final Exam score requirements using the prediction engine.
     /// </summary>
     Task<AiPredictResponseDto> GetPredictResponseAsync(
-        decimal attendanceScore, 
-        decimal continuousScore, 
-        string targetGrade, 
+        decimal attendanceScore,
+        decimal continuousScore,
+        string targetGrade,
         CancellationToken cancellationToken);
 }
