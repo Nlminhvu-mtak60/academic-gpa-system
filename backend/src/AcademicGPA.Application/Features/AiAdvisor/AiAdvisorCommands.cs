@@ -425,7 +425,8 @@ public class SendMessageCommandHandler : IRequestHandler<SendMessageCommand, Con
 
     private static string SafeFileName(string fileName)
     {
-        var name = System.IO.Path.GetFileName(fileName ?? string.Empty).Trim();
+        // Split on both separators: Path.GetFileName ignores backslashes on Linux
+        var name = (fileName ?? string.Empty).Split('/', '\\')[^1].Trim();
         name = new string(name.Where(ch => !char.IsControl(ch)).ToArray());
         return string.IsNullOrEmpty(name) ? "file" : (name.Length > 80 ? name[..80] : name);
     }
