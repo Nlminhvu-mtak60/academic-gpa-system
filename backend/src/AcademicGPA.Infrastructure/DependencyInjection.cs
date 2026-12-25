@@ -56,7 +56,7 @@ public static class DependencyInjection
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IPasswordResetTokenService, PasswordResetTokenService>();
-        services.AddSingleton<IAvatarStorage, AvatarStorage>();
+        services.AddScoped<IAvatarStorage, AvatarStorage>();
         services.AddHostedService<DataRetentionService>();
         services.AddHostedService<LeakedPasswordRemediationService>();
         services.AddScoped<IEmailService, EmailService>();

@@ -260,6 +260,11 @@ using (var scope = app.Services.CreateScope())
                     ALTER TABLE [Courses] ADD [ContinuousWeight] int NOT NULL CONSTRAINT [DF_Courses_ContinuousWeight] DEFAULT 30;
                 IF COL_LENGTH('Courses', 'FinalWeight') IS NULL
                     ALTER TABLE [Courses] ADD [FinalWeight] int NOT NULL CONSTRAINT [DF_Courses_FinalWeight] DEFAULT 60;
+                IF OBJECT_ID('StoredAvatars') IS NULL
+                    CREATE TABLE [StoredAvatars] (
+                        [FileName] nvarchar(50) NOT NULL CONSTRAINT [PK_StoredAvatars] PRIMARY KEY,
+                        [Data] varbinary(max) NOT NULL,
+                        [CreatedAt] datetime2 NOT NULL);
                 IF COL_LENGTH('Users', 'OnboardingCompletedAt') IS NULL
                 BEGIN
                     ALTER TABLE [Users] ADD [OnboardingCompletedAt] datetime2 NULL;

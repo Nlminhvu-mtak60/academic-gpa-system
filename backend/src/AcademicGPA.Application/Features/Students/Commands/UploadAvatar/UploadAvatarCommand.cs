@@ -50,7 +50,6 @@ public class UploadAvatarCommandHandler : IRequestHandler<UploadAvatarCommand, s
         await request.FileStream.CopyToAsync(content, cancellationToken);
         var fileExtension = DetectImageExtension(content.GetBuffer().AsSpan(0, (int)content.Length))
             ?? throw new AcademicGPA.Application.Common.Exceptions.ValidationException("File", "Only PNG, JPEG and WebP images are allowed.");
-        content.Position = 0;
 
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
@@ -60,15 +59,14 @@ public class UploadAvatarCommandHandler : IRequestHandler<UploadAvatarCommand, s
             throw new NotFoundException("User", userId);
         }
 
-        // 4. Store the new image, then remove the previous one
-        var previousAvatarUrl = user.AvatarUrl;
-        var avatarUrl = await _avatarStorage.SaveAsync(content, fileExtension, cancellationToken);
+        // 4. Swap the image and the link to it in one transaction
+        await _avatarStorage.RemoveAsync(user.AvatarUrl, cancellationToken);
+        var avatarUrl = _avatarStorage.Add(content.ToArray(), fileExtension);
         user.AvatarUrl = avatarUrl;
         user.UpdatedAt = DateTime.UtcNow;
 
         _context.Users.Update(user);
         await _context.SaveChangesAsync(cancellationToken);
-        _avatarStorage.Delete(previousAvatarUrl);
 
         return avatarUrl;
     }

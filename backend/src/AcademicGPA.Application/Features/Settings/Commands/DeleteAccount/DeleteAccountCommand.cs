@@ -59,8 +59,8 @@ public class DeleteAccountCommandHandler : IRequestHandler<DeleteAccountCommand>
         _context.UserSettings.RemoveRange(_context.UserSettings.Where(s => s.UserId == user.Id));
         _context.RefreshTokens.RemoveRange(user.RefreshTokens);
 
-        // 3. Avatar file
-        _avatarStorage.Delete(user.AvatarUrl);
+        // 3. Avatar image
+        await _avatarStorage.RemoveAsync(user.AvatarUrl, cancellationToken);
 
         // 4. Anonymized tombstone (cannot log in: random password, no Google link)
         user.Email = $"deleted-{user.Id:N}@deleted.invalid";

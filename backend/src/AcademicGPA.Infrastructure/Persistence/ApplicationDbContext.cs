@@ -33,6 +33,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<ImportBatchCourse> ImportBatchCourses => Set<ImportBatchCourse>();
     public DbSet<GradeScale> GradeScales => Set<GradeScale>();
     public DbSet<GradeScaleEntry> GradeScaleEntries => Set<GradeScaleEntry>();
+    public DbSet<StoredAvatar> StoredAvatars => Set<StoredAvatar>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

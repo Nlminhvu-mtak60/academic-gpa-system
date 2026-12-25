@@ -21,9 +21,9 @@ public class AvatarsController : ControllerBase
     }
 
     [HttpGet("{fileName}")]
-    public IActionResult Get(string fileName)
+    public async Task<IActionResult> Get(string fileName, CancellationToken cancellationToken)
     {
-        var avatar = _avatarStorage.Open(fileName);
+        var avatar = await _avatarStorage.ReadAsync(fileName, cancellationToken);
         if (avatar == null)
         {
             return NotFound();

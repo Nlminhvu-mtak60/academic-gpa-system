@@ -63,11 +63,9 @@ services:
       - Smtp__Username=${SMTP_USERNAME:-}
       - Smtp__Password=${SMTP_PASSWORD:-}
       - Smtp__From=${SMTP_FROM:-}
-      - Storage__AvatarDirectory=/app/data/avatars
       - PORT=10000
     volumes:
       - backend_logs:/app/logs
-      - avatar_data:/app/data/avatars
     depends_on:
       db:
         condition: service_healthy
@@ -92,7 +90,6 @@ services:
 volumes:
   postgres_prod_data:
   backend_logs:
-  avatar_data:
 
 networks:
   gpa-network:
