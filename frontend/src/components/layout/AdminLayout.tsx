@@ -3,6 +3,8 @@ import { Navigate, Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { MobileNav } from './MobileNav';
+import { useScrollTopOnNavigate } from '../../hooks/useScrollTopOnNavigate';
 import { LayoutDashboard, Users, Bell, FileText, LogOut, Sun, Moon, Globe, ShieldAlert } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
@@ -10,6 +12,7 @@ export const AdminLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const location = useLocation();
+  const mainRef = useScrollTopOnNavigate();
 
   const handleToggleTheme = () => {
     toggleTheme();
@@ -22,7 +25,7 @@ export const AdminLayout: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
+      <div className="flex h-app items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-500 border-t-transparent"></div>
       </div>
     );
@@ -42,7 +45,7 @@ export const AdminLayout: React.FC = () => {
     : 'AD';
 
   return (
-    <div className="flex h-screen bg-gray-100 dark:bg-gray-950">
+    <div className="flex h-app bg-gray-100 dark:bg-gray-950">
       {/* Admin Sidebar Navigation */}
       <aside className="hidden md:flex w-64 flex-col bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800">
         <div className="flex h-16 items-center gap-2 px-6 border-b border-gray-200 dark:border-gray-800">
@@ -125,14 +128,14 @@ export const AdminLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header Navbar */}
-        <header className="flex h-16 items-center justify-between px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+        <header className="flex h-16 shrink-0 items-center justify-between px-4 md:px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
           <div className="font-semibold text-gray-800 dark:text-white md:hidden">
             Admin Console
           </div>
           <div className="hidden md:block"></div>
 
           {/* Action Toolbar buttons */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4">
             {/* Language Switcher */}
             <button
               onClick={handleToggleLanguage}
@@ -157,9 +160,20 @@ export const AdminLayout: React.FC = () => {
         </header>
 
         {/* View Router Outlet wrapper */}
-        <main className="flex-1 overflow-y-auto p-6 bg-gray-50 dark:bg-gray-950">
+        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 md:p-6 bg-gray-50 dark:bg-gray-950">
           <Outlet />
         </main>
+
+        <MobileNav
+          accent="red"
+          tabs={[
+            { to: '/admin/dashboard', label: t('nav.short.dashboard'), icon: LayoutDashboard },
+            { to: '/admin/students', label: t('nav.short.students'), icon: Users },
+            { to: '/admin/notifications', label: t('nav.short.notifications'), icon: Bell },
+            { to: '/admin/logs', label: t('nav.short.logs'), icon: FileText },
+          ]}
+          onLogout={logout}
+        />
       </div>
     </div>
   );

@@ -71,9 +71,9 @@ export const AdminActivityLogsPage: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white dark:bg-gray-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 flex items-center gap-4">
-        <Filter className="h-4 w-4 text-gray-400" />
-        <div className="flex items-center gap-2">
+      <div className="bg-white dark:bg-gray-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 flex items-center gap-3 sm:gap-4">
+        <Filter className="h-4 w-4 shrink-0 text-gray-400" />
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Filter by User:</label>
           <select
             value={selectedUserId}
@@ -81,7 +81,7 @@ export const AdminActivityLogsPage: React.FC = () => {
               setSelectedUserId(e.target.value);
               setPage(1);
             }}
-            className="border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 text-gray-900 dark:text-white rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            className="min-w-0 max-w-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 text-gray-900 dark:text-white rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
           >
             <option value="">All Users</option>
             {students.map((student) => (

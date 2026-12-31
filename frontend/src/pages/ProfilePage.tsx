@@ -323,6 +323,10 @@ export const ProfilePage: React.FC = () => {
                   {initials}
                 </div>
               )}
+              {/* Touch screens cannot hover: keep a visible hint that the photo can be changed */}
+              <span className="touch-only absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full bg-brand-500 text-white border-2 border-white dark:border-gray-900">
+                <Camera className="h-4 w-4" />
+              </span>
               {/* Camera Upload hover Overlay */}
               <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
                 {isUploadingAvatar ? (

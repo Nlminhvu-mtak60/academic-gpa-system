@@ -11,7 +11,7 @@ export const GuestLayout: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
+      <div className="flex h-app items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-500 border-t-transparent"></div>
       </div>
     );
@@ -47,7 +47,7 @@ export const GuestLayout: React.FC = () => {
       </div>
 
       {/* Right Login/Register forms outlet area */}
-      <div className="flex w-full lg:w-1/2 items-center justify-center p-8">
+      <div className="flex w-full lg:w-1/2 items-center justify-center p-4 sm:p-8">
         <div className="w-full max-w-md">
           <Outlet />
           <div className="mt-6 text-center text-xs text-gray-500 dark:text-gray-400 space-x-3 lg:hidden">

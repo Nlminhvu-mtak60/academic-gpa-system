@@ -7,3 +7,47 @@
     @apply antialiased;
   }
 }
+
+/* Full height that follows the phone browser's collapsing address bar */
+.h-app {
+  height: 100vh;
+}
+@supports (height: 100dvh) {
+  .h-app {
+    height: 100dvh;
+  }
+}
+
+/* Controls revealed on hover must stay visible where hovering is impossible */
+.touch-only {
+  display: none;
+}
+@media (hover: none) {
+  .touch-only {
+    display: flex;
+  }
+  .touch-visible {
+    opacity: 1 !important;
+  }
+}
+
+/* iOS zooms the page in when a focused field is smaller than 16px */
+@media (max-width: 767px) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Dialogs taller than the screen (small phone, or keyboard open) scroll instead of being cut off at both ends */
+@media (max-width: 767px), (max-height: 700px) {
+  .fixed.inset-0.flex.items-center {
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+  .fixed.inset-0.flex.items-center > * {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+}

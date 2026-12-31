@@ -370,7 +370,7 @@ export const GoalPlannerPage: React.FC = () => {
       <div className="flex overflow-x-auto border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 rounded-2xl gap-2 shadow-sm">
         <button
           onClick={() => setActiveTab('prediction')}
-          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'prediction'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
               : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -382,7 +382,7 @@ export const GoalPlannerPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('goals')}
-          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'goals'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
               : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
@@ -394,7 +394,7 @@ export const GoalPlannerPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('simulation')}
-          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap ${
             activeTab === 'simulation'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/10'
               : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'

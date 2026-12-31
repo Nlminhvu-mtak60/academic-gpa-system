@@ -28,6 +28,9 @@ const isNight = () => {
   return h >= 23 || h < 5;
 };
 
+/** Height of the phone tab bar (0 where the sidebar replaces it): the pet walks on top of it. */
+const navHeight = () => document.querySelector<HTMLElement>('[data-mobile-nav]')?.offsetHeight ?? 0;
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 function readFlag(key: string): string | null {
@@ -63,6 +66,8 @@ export const PetAssistant: React.FC = () => {
   const [dragging, setDragging] = useState(false);
   const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
 
+  const [floor, setFloor] = useState(0);
+
   const page = useMemo(() => petPageInfo(location.pathname, language), [location.pathname, language]);
   const mobile = viewport.w < MOBILE_BREAKPOINT;
 
@@ -92,8 +97,8 @@ export const PetAssistant: React.FC = () => {
   const drag = useRef<{ x: number; y: number } | null>(null);
   const press = useRef<{ x: number; y: number; id: number } | null>(null);
   const clicks = useRef<number[]>([]);
-  const live = useRef({ panelOpen, sending: chat.sending, sound: !!settings?.sound, species, prop: page.prop, mobile });
-  live.current = { panelOpen, sending: chat.sending, sound: !!settings?.sound, species, prop: page.prop, mobile };
+  const live = useRef({ panelOpen, sending: chat.sending, sound: !!settings?.sound, species, prop: page.prop, mobile, floor });
+  live.current = { panelOpen, sending: chat.sending, sound: !!settings?.sound, species, prop: page.prop, mobile, floor };
 
   useEffect(() => { lastTyping.current = performance.now(); }, [chat.inputText]);
 
@@ -104,7 +109,11 @@ export const PetAssistant: React.FC = () => {
       lastPointerMove.current = lastActivity.current = performance.now();
     };
     const onActivity = () => { lastActivity.current = performance.now(); };
-    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      setFloor(navHeight());
+    };
+    onResize();
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('keydown', onActivity);
     window.addEventListener('wheel', onActivity, { passive: true });
@@ -157,7 +166,7 @@ export const PetAssistant: React.FC = () => {
       last = now;
 
       const main = document.querySelector('main');
-      const { panelOpen: open, sending, sound, species: sp, prop, mobile: isMobile } = live.current;
+      const { panelOpen: open, sending, sound, species: sp, prop, mobile: isMobile, floor: floorH } = live.current;
       const input: PetInput = {
         dt,
         pointer: pointer.current,
@@ -170,7 +179,7 @@ export const PetAssistant: React.FC = () => {
         typing: now - lastTyping.current < 1500,
         waiting: sending,
         viewportW: window.innerWidth,
-        viewportH: window.innerHeight,
+        viewportH: window.innerHeight - floorH,
         minX: isMobile ? 0 : Math.max(0, main?.getBoundingClientRect().left ?? 0),
         reducedMotion: reducedMotion.matches,
         pageProp: prop,
@@ -340,7 +349,7 @@ export const PetAssistant: React.FC = () => {
 
   const hidden = coveredByModal && !panelOpen;
   const petLeft = frame.x;
-  const petBottom = GROUND + frame.y;
+  const petBottom = floor + GROUND + frame.y;
   const shadowScale = 1 - Math.min(frame.y, 260) / 420;
 
   const panelStyle: React.CSSProperties = mobile
@@ -348,7 +357,7 @@ export const PetAssistant: React.FC = () => {
     : {
         width: PANEL_W,
         height: Math.min(560, viewport.h - 120),
-        bottom: GROUND + 8,
+        bottom: floor + GROUND + 8,
         left: petLeft + PET_W / 2 > viewport.w / 2
           ? Math.max(12, petLeft - PANEL_W - 8)
           : Math.min(viewport.w - PANEL_W - 12, petLeft + PET_W + 8),
@@ -361,7 +370,7 @@ export const PetAssistant: React.FC = () => {
         className="fixed pointer-events-none rounded-full bg-black/20 dark:bg-black/40 blur-[2px] transition-opacity"
         style={{
           left: petLeft + PET_W / 2 - 26 * shadowScale,
-          bottom: GROUND - 3,
+          bottom: floor + GROUND - 3,
           width: 52 * shadowScale,
           height: 9 * shadowScale,
           opacity: hidden || (mobile && panelOpen) ? 0 : 0.9 * shadowScale,

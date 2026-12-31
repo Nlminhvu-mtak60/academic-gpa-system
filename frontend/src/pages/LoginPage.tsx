@@ -95,7 +95,8 @@ export const LoginPage: React.FC = () => {
           g.accounts.id.renderButton(container, {
             theme: "outline",
             size: "large",
-            width: 320,
+            // Google accepts 200-400px; never wider than the card
+            width: Math.max(200, Math.min(320, container.parentElement?.clientWidth ?? 320)),
           });
         }
       }
@@ -107,7 +108,7 @@ export const LoginPage: React.FC = () => {
 
   return (
     <>
-      <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
+      <div className="bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
         <div className="text-center mb-8">
           <div className="flex justify-center mb-3 text-brand-500 lg:hidden">
             <BookOpen className="h-10 w-10" />

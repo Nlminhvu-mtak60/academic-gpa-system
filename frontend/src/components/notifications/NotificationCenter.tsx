@@ -135,7 +135,7 @@ export const NotificationCenter: React.FC = () => {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl overflow-hidden z-50 transition-all duration-200 ease-out transform origin-top-right">
+        <div className="fixed inset-x-3 top-[4.25rem] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xl overflow-hidden z-50 transition-all duration-200 ease-out transform origin-top-right">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
             <h3 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
@@ -232,11 +232,11 @@ export const NotificationCenter: React.FC = () => {
                   </div>
 
                   {/* Quick actions on hover */}
-                  <div className="flex-shrink-0 flex items-start gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex-shrink-0 flex items-start gap-1 opacity-0 group-hover:opacity-100 touch-visible transition-opacity">
                     {!notif.isRead && (
                       <button
                         onClick={(e) => handleMarkAsRead(notif.id, e)}
-                        className="p-1 rounded bg-gray-100 hover:bg-brand-500 hover:text-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors"
+                        className="p-2 sm:p-1 rounded bg-gray-100 hover:bg-brand-500 hover:text-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors"
                         title="Mark as read"
                       >
                         <Check className="h-3 w-3" />
@@ -244,7 +244,7 @@ export const NotificationCenter: React.FC = () => {
                     )}
                     <button
                       onClick={(e) => handleDelete(notif.id, e)}
-                      className="p-1 rounded bg-gray-100 hover:bg-red-500 hover:text-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors"
+                      className="p-2 sm:p-1 rounded bg-gray-100 hover:bg-red-500 hover:text-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors"
                       title="Delete"
                     >
                       <Trash2 className="h-3 w-3" />

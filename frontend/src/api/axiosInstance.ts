@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { trackServerWake } from './serverWake';
 
 let accessTokenMemory: string | null = null;
 let logoutCallback: (() => void) | null = null;
@@ -22,6 +23,10 @@ const axiosInstance = axios.create({
   },
   withCredentials: true, // Crucial for sending and receiving HttpOnly refresh cookies
 });
+
+// The token refresh goes through plain axios, everything else through the instance
+trackServerWake(axios);
+trackServerWake(axiosInstance);
 
 // Request Interceptor: Attach bearer tokens
 axiosInstance.interceptors.request.use(

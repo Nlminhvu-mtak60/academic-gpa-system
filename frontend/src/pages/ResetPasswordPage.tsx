@@ -48,7 +48,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   if (!email || !token) {
     return (
-      <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 text-center space-y-4">
+      <div className="bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 text-center space-y-4">
         <p className="text-gray-700 dark:text-gray-300">Liên kết đặt lại mật khẩu không hợp lệ.</p>
         <Link to="/forgot-password" className="text-brand-500 font-medium hover:underline">Yêu cầu liên kết mới</Link>
       </div>
@@ -56,7 +56,7 @@ export const ResetPasswordPage: React.FC = () => {
   }
 
   return (
-    <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
+    <div className="bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
       <div className="text-center mb-8">
         <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Đặt lại mật khẩu</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">Tài khoản: {email}</p>

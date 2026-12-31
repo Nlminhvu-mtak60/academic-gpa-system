@@ -388,7 +388,7 @@ export const DashboardPage: React.FC = () => {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
+                  <table className="w-full min-w-[480px] text-left text-sm border-collapse">
                     <thead>
                       <tr className="border-b border-gray-100 dark:border-gray-800 text-xs text-gray-400 font-bold uppercase select-none">
                         <th className="py-2.5">{t('courses.courseCode')}</th>

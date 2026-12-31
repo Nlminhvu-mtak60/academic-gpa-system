@@ -403,7 +403,7 @@ export const AiAdvisorDashboard: React.FC = () => {
         </div>
 
         {/* RIGHT COLUMN: ADVISOR CHAT CONVERSATION WINDOW (5/12 cols) */}
-        <div className="lg:col-span-5 h-[760px] flex flex-col bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl overflow-hidden shadow-sm">
+        <div className="lg:col-span-5 h-[75vh] min-h-[480px] sm:h-[760px] flex flex-col bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl overflow-hidden shadow-sm">
           
           {/* Header Panel with thread controls */}
           <div className="p-4 bg-gray-50 border-b border-gray-200 dark:bg-gray-900/60 dark:border-gray-800 flex justify-between items-center">
@@ -433,10 +433,10 @@ export const AiAdvisorDashboard: React.FC = () => {
           </div>
 
           {/* Conversations sidebar and active dialogue panel split */}
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 flex flex-col sm:flex-row overflow-hidden">
             
             {/* Left sidebar list (smaller sidebar inside card) */}
-            <div className="w-1/3 border-r border-gray-100 dark:border-gray-800 overflow-y-auto flex flex-col bg-gray-50/50 dark:bg-gray-950/20">
+            <div className="w-full max-h-32 shrink-0 border-b sm:w-1/3 sm:max-h-none sm:border-b-0 sm:border-r border-gray-100 dark:border-gray-800 overflow-y-auto flex flex-col bg-gray-50/50 dark:bg-gray-950/20">
               {loadingConversations ? (
                 <div className="flex justify-center p-6">
                   <Loader2 className="h-5 w-5 animate-spin text-brand-500" />
@@ -472,7 +472,7 @@ export const AiAdvisorDashboard: React.FC = () => {
                         <button
                           onClick={(e) => handleDeleteConversation(c.id, e)}
                           disabled={isDeleting}
-                          className="absolute right-2 top-3 opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-opacity p-1 rounded-md"
+                          className="absolute right-2 top-3 opacity-0 group-hover:opacity-100 touch-visible text-gray-400 hover:text-red-500 transition-opacity p-1 rounded-md"
                           title="Delete thread"
                         >
                           {isDeleting ? (
@@ -489,7 +489,7 @@ export const AiAdvisorDashboard: React.FC = () => {
             </div>
 
             {/* Right Chat Dialogue Screen */}
-            <div className="w-2/3 flex flex-col h-full overflow-hidden">
+            <div className="w-full flex-1 min-h-0 sm:w-2/3 sm:flex-none sm:h-full flex flex-col overflow-hidden">
               <ChatThread
                 chat={chat}
                 suggestions={language === 'vi'

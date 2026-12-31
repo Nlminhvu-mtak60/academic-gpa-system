@@ -27,7 +27,9 @@ export const ChatThread: React.FC<Props> = ({ chat, suggestions, compact = false
   const textInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    // Scroll the thread only: scrollIntoView would also drag the whole page down to the chat
+    const list = endRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [chat.messages, chat.sending]);
 
   useEffect(() => {

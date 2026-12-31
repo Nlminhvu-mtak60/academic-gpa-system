@@ -3,13 +3,15 @@ import { Navigate, Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { BookOpen, LogOut, Sun, Moon, Globe, GraduationCap, Calendar, BarChart2, Target, Settings as SettingsIcon, Sparkles, ChevronRight } from 'lucide-react';
+import { BookOpen, LogOut, UserRound, Sun, Moon, Globe, GraduationCap, Calendar, BarChart2, Target, Settings as SettingsIcon, Sparkles, ChevronRight } from 'lucide-react';
 import { studentApi } from '../../api/studentApi';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { ConsentProvider } from '../../contexts/ConsentContext';
 import { PetProvider } from '../../contexts/PetContext';
 import { OnboardingProvider } from '../../contexts/OnboardingContext';
 import { PetAssistant } from '../pet/PetAssistant';
+import { MobileNav } from './MobileNav';
+import { useScrollTopOnNavigate } from '../../hooks/useScrollTopOnNavigate';
 
 /** Profile picture, or initials when there is none or it fails to load. */
 const UserAvatar: React.FC<{ avatarUrl?: string; initials: string; size: string }> = ({ avatarUrl, initials, size }) => {
@@ -28,6 +30,7 @@ export const StudentLayout: React.FC = () => {
   const { theme, setTheme, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useLanguage();
   const location = useLocation();
+  const mainRef = useScrollTopOnNavigate();
   const syncedRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -72,7 +75,7 @@ export const StudentLayout: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
+      <div className="flex h-app items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-brand-500 border-t-transparent"></div>
       </div>
     );
@@ -92,7 +95,7 @@ export const StudentLayout: React.FC = () => {
     : 'US';
 
   return (
-    <div className="flex h-screen bg-gray-100 dark:bg-gray-950">
+    <div className="flex h-app bg-gray-100 dark:bg-gray-950">
       {/* Navigation Sidebar */}
       <aside className="hidden md:flex w-64 flex-col bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800">
         <div className="flex h-16 items-center gap-2 px-6 border-b border-gray-200 dark:border-gray-800">
@@ -217,14 +220,14 @@ export const StudentLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Header Navbar */}
-        <header className="flex h-16 items-center justify-between px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+        <header className="flex h-16 shrink-0 items-center justify-between px-4 md:px-6 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
           <div className="font-semibold text-gray-800 dark:text-white md:hidden">
             GPA Portal
           </div>
           <div className="hidden md:block"></div>
 
           {/* Action Toolbar buttons */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4">
             {/* Notifications Dropdown */}
             <NotificationCenter />
 
@@ -257,7 +260,7 @@ export const StudentLayout: React.FC = () => {
         </header>
 
         {/* View Router Outlet wrapper */}
-        <main className="flex-1 overflow-y-auto p-6 bg-gray-50 dark:bg-gray-950">
+        <main ref={mainRef} className="flex-1 overflow-y-auto p-4 pb-32 md:p-6 bg-gray-50 dark:bg-gray-950">
           <ConsentProvider>
             <PetProvider>
               <OnboardingProvider>
@@ -267,6 +270,22 @@ export const StudentLayout: React.FC = () => {
             </PetProvider>
           </ConsentProvider>
         </main>
+
+        <MobileNav
+          tabs={[
+            { to: '/dashboard', label: t('nav.short.dashboard'), icon: BookOpen },
+            { to: '/gpa', label: t('nav.short.gpa'), icon: GraduationCap },
+            { to: '/goal-planner', label: t('nav.short.goals'), icon: Target },
+            { to: '/ai-advisor', label: t('nav.short.advisor'), icon: Sparkles },
+          ]}
+          more={[
+            { to: '/academic-years', label: t('nav.academicYears'), icon: Calendar, match: ['/semesters'] },
+            { to: '/statistics', label: t('nav.statistics'), icon: BarChart2 },
+            { to: '/profile', label: t('profile.title'), icon: UserRound },
+            { to: '/settings', label: t('nav.settings'), icon: SettingsIcon },
+          ]}
+          onLogout={logout}
+        />
       </div>
     </div>
   );

@@ -62,7 +62,7 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
+    <div className="bg-white dark:bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700">
       <div className="text-center mb-8">
         <div className="flex justify-center mb-3 text-brand-500 lg:hidden">
           <BookOpen className="h-10 w-10" />
